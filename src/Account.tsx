@@ -16,13 +16,20 @@ import {
 } from "./ui";
 import { useApp } from "./context";
 import { api } from "./api";
+import {
+  cardPaymentsAllowed,
+  cardPaymentsDisabledMessage,
+} from "./payment-policy";
 import { chooseFile, enablePush, checkUpdate, openLink } from "./platform";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
   const s = data.stores.find((s) => s.id === u.storeId);
+  const initialCompanyName =
+    u.companyName ?? (u.role === "customer" ? s?.name : "") ?? "";
   const [editing, setEditing] = useState(false),
     [name, setName] = useState(u.name),
+    [companyName, setCompanyName] = useState(initialCompanyName),
     [phone, setPhone] = useState(u.phone),
     [storeName, setStoreName] = useState(s?.name ?? ""),
     [address, setAddress] = useState(s?.address ?? ""),
@@ -36,6 +43,14 @@ export function Profile() {
       {editing ? (
         <>
           <Field label="Name" value={name} onChange={setName} />
+          {u.role === "customer" && (
+            <Field
+              label="Company name"
+              value={companyName}
+              onChange={setCompanyName}
+              maxLength={120}
+            />
+          )}
           {u.role === "owner" && (
             <>
               <Field
@@ -97,10 +112,10 @@ export function Profile() {
                 await api("/profile", {
                   name,
                   phone,
-                  storeName,
-                  address,
-                  currency,
-                  logo,
+                  ...(u.role === "owner"
+                    ? { storeName, address, currency, logo }
+                    : {}),
+                  ...(u.role === "customer" ? { companyName } : {}),
                 });
                 await refresh();
                 setEditing(false);
@@ -115,7 +130,13 @@ export function Profile() {
         </>
       ) : (
         <>
-          {s && (
+          {u.role === "customer" && (
+            <Box>
+              <Copy style={{ fontWeight: "700" }}>Company name:</Copy>
+              <Copy>{initialCompanyName || "Add your company name"}</Copy>
+            </Box>
+          )}
+          {s && u.role !== "customer" && (
             <>
               <Box>
                 <Copy style={{ fontWeight: "700" }}>Shop name:</Copy>
@@ -322,6 +343,7 @@ export function PaymentMethods() {
           </Small>
           <Row>
             <Link
+              disabled={!cardPaymentsAllowed(data.user)}
               onPress={() =>
                 void run(async () => {
                   const r = await api("/cards/setup", {});
@@ -337,7 +359,7 @@ export function PaymentMethods() {
       ))}
       {!data.cards.length && <Small>No cards saved.</Small>}
       <Btn
-        disabled={!data.paymentsEnabled}
+        disabled={!data.paymentsEnabled || !cardPaymentsAllowed(data.user)}
         onPress={() =>
           void run(async () => {
             const r = await api("/cards/setup", {});
@@ -349,9 +371,11 @@ export function PaymentMethods() {
         Add Card
       </Btn>
       <Small>
-        {data.paymentsEnabled
-          ? "Enter the name on card, card number, expiry, and CVC at secure checkout. You can save the card for future orders. To change card details, save a replacement and delete the old card."
-          : "Card payments need the payment provider configuration before a card can be added."}
+        {!cardPaymentsAllowed(data.user)
+          ? cardPaymentsDisabledMessage
+          : data.paymentsEnabled
+            ? "Enter the name on card, card number, expiry, and CVC at secure checkout. You can save the card for future orders. To change card details, save a replacement and delete the old card."
+            : "Card payments need the payment provider configuration before a card can be added."}
       </Small>
       <Btn
         outline

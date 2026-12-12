@@ -5,7 +5,7 @@ import { api, setSession } from "./api";
 import { localTestingClient } from "./platform";
 import type { Role, User } from "./types";
 import { testingAccountChoices } from "./account-choices";
-import { isAdminEmail } from "./allowed-accounts";
+import { adminEmails, isAdminEmail } from "./allowed-accounts";
 
 export default function TestingMode({ email }: { email?: string }) {
   const {
@@ -20,28 +20,18 @@ export default function TestingMode({ email }: { email?: string }) {
   } = useApp();
   const [open, setOpen] = useState(false);
   if (!data.testingModeAvailable || !localTestingClient()) return null;
-  async function openTesting() {
-    if (!isAdminEmail(email)) {
-      setOpen(true);
-      return;
-    }
-    await run(async () => {
-      const result = await api<{ user: User; token?: string }>(
-        "/auth/testing",
-        { email },
-      );
-      await setSession(result.token ?? null);
-      setCart([]);
-      setSelectedItem(null);
-      setLastOrder(null);
-      await refresh();
-      nav("Choose account");
-    });
-  }
   async function login(role: Role) {
     await run(async () => {
-      // Admin uses the existing verified session; demo login cannot grant it.
       if (role === "admin") {
+        // Keep Admin restricted to the existing designated account flow.
+        // The server permits this email-code bypass only in a local demo.
+        if (!data.user || !data.accountRoles?.includes("admin")) {
+          const result = await api<{ user: User; token?: string }>(
+            "/auth/testing",
+            { email: isAdminEmail(email) ? email : adminEmails[0] },
+          );
+          await setSession(result.token ?? null);
+        }
         const user = await api<User>("/auth/role", { role });
         await finish(user);
         return;
@@ -71,7 +61,7 @@ export default function TestingMode({ email }: { email?: string }) {
   }
   return (
     <>
-      <Btn outline onPress={() => void openTesting()}>
+      <Btn outline onPress={() => setOpen(true)}>
         Testing mode
       </Btn>
       <Dialog
@@ -80,8 +70,8 @@ export default function TestingMode({ email }: { email?: string }) {
         onClose={() => setOpen(false)}
       >
         <Small>
-          Local demo only. Choose an account without an email code. Admin is
-          available only to designated test accounts.
+          Local demo only. Choose an account without an email code. Admin uses a
+          designated test account.
         </Small>
         {testingAccountChoices(data).map((account) => (
           <Btn key={account.role} onPress={() => void login(account.role)}>

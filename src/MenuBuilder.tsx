@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Pressable } from "react-native";
+import { View, Pressable, ScrollView } from "react-native";
 import {
   Box,
   Row,
@@ -17,6 +17,7 @@ import {
 import { useApp } from "./context";
 import { api } from "./api";
 import { money, type MenuItem, type MenuGroup } from "./types";
+import { prebuiltMenuCategories } from "./prebuilt-menu-categories";
 const uid = () => Math.random().toString(36).slice(2, 14);
 export default function MenuBuilder() {
   const { data, run, refresh, scrollToTop } = useApp();
@@ -24,7 +25,6 @@ export default function MenuBuilder() {
     [category, setCategory] = useState(""),
     [sub, setSub] = useState(""),
     [editing, setEditing] = useState<MenuItem | null>(null),
-    [template, setTemplate] = useState(false),
     [remove, setRemove] = useState<{
       category?: string;
       id?: string;
@@ -33,13 +33,73 @@ export default function MenuBuilder() {
   const [groups, setGroups] = useState<MenuGroup[]>([
     { id: uid(), name: "", variations: [{ id: uid(), name: "", amount: 0 }] },
   ]);
+  const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
+  const [templateGroupIds, setTemplateGroupIds] = useState<string[]>([]);
+  const [addGroupStep, setAddGroupStep] = useState<
+    "choose" | "template" | null
+  >(null);
+  const [groupTemplateIds, setGroupTemplateIds] = useState<string[]>([]);
+  const [renamingTemplate, setRenamingTemplate] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(
+    null,
+  );
   const menu = data.menu.filter((m) => m.storeId === data.user?.storeId);
   const categories = [...new Set(menu.map((m) => m.category))];
+  const itemGroupsVisible = editing !== null || sub.trim().length > 0;
+  const groupTemplates = data.templates.flatMap((item) =>
+    item.groups.map((group) => ({
+      id: `${item.id}:${group.id}`,
+      templateId: item.id,
+      label: group.name,
+      group,
+    })),
+  );
+  const selectedGroupTemplates = groupTemplates.filter((item) =>
+    groupTemplateIds.includes(item.id),
+  );
+  const remainingGroupSlots = 10 - groups.length;
+  const currency = data.stores.find(
+    (store) => store.id === data.user?.storeId,
+  )?.currency;
+  function addGroups(sources: MenuGroup[] = []) {
+    // Each copy needs its own IDs so its variations and amounts can be edited independently.
+    const additions: MenuGroup[] = sources.length
+      ? sources.map((source) => ({
+          ...source,
+          id: uid(),
+          variations: source.variations.map((variation) => ({
+            ...variation,
+            id: uid(),
+          })),
+        }))
+      : [
+          {
+            id: uid(),
+            name: "",
+            variations: [{ id: uid(), name: "", amount: 0 }],
+          },
+        ];
+    if (groups.length + additions.length > 10) return;
+    setGroups((current) =>
+      current.length + additions.length <= 10
+        ? [...current, ...additions]
+        : current,
+    );
+    setAddGroupStep(null);
+    setGroupTemplateIds([]);
+    setRenamingTemplate(null);
+    setDeletingTemplateId(null);
+  }
   function edit(item: MenuItem) {
     setEditing(item);
     setCategory(item.category);
     setSub(item.subcategory);
     setGroups(JSON.parse(JSON.stringify(item.groups)));
+    setAmountInputs({});
+    setTemplateGroupIds([]);
     setMode("builder");
     requestAnimationFrame(scrollToTop);
   }
@@ -49,16 +109,33 @@ export default function MenuBuilder() {
   async function save() {
     await run(
       async () => {
+        if (
+          groups.some((group) =>
+            group.variations.some((variation) => {
+              const amount =
+                amountInputs[variation.id] ?? String(variation.amount / 100);
+              return !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(amount);
+            }),
+          )
+        ) {
+          throw new Error(
+            "Enter a valid variation amount with up to 2 decimal places.",
+          );
+        }
         await api("/menu", {
           id: editing?.id,
           category,
           subcategory: sub,
           groups,
-          template,
+          templateGroupIds: templateGroupIds.filter((id) =>
+            groups.some((group) => group.id === id),
+          ),
         });
         await refresh();
         setEditing(null);
         setSub("");
+        setAmountInputs({});
+        setTemplateGroupIds([]);
         setGroups([
           {
             id: uid(),
@@ -94,15 +171,7 @@ export default function MenuBuilder() {
       <Line />
       {mode === "templates" ? (
         <Section style={{ gap: 0, paddingTop: 0, paddingBottom: 30 }}>
-          {[
-            "Coffee",
-            "Tea",
-            "Cold drinks",
-            "Food",
-            "Pies",
-            "Sweets",
-            "Kids menu",
-          ].map((name) => (
+          {prebuiltMenuCategories.map((name) => (
             <Row
               key={name}
               style={{
@@ -170,13 +239,17 @@ export default function MenuBuilder() {
                     .map((m) => ({ value: m.id, label: m.subcategory }))}
                 />
               )}
-              {data.templates.length > 0 && (
+              {itemGroupsVisible && data.templates.length > 0 && (
                 <Select
                   label="Use an item template"
                   value=""
                   onChange={(id) => {
                     const t = data.templates.find((x) => x.id === id);
-                    if (t) setGroups(JSON.parse(JSON.stringify(t.groups)));
+                    if (t) {
+                      setGroups(JSON.parse(JSON.stringify(t.groups)));
+                      setAmountInputs({});
+                      setTemplateGroupIds([]);
+                    }
                   }}
                   options={data.templates.map((t) => ({
                     value: t.id,
@@ -192,6 +265,8 @@ export default function MenuBuilder() {
               onPress={() => {
                 setEditing(null);
                 setSub("");
+                setAmountInputs({});
+                setTemplateGroupIds([]);
                 setGroups([
                   {
                     id: uid(),
@@ -204,158 +279,211 @@ export default function MenuBuilder() {
               Create a new sub category
             </Btn>
           )}
-          {groups.map((g, i) => (
-            <Box
-              key={g.id}
-              style={{
-                backgroundColor: "#d9d9d9",
-                borderRadius: 10,
-                padding: 20,
-                gap: 24,
-              }}
-            >
-              <Field
-                label="Item"
-                placeholder="Example: Size, Milk Type, Strength"
-                value={g.name}
-                onChange={(name) => groupChange(i, { name })}
-              />
-              <Copy>
-                Variation <Small>Example: Reg, Large, X Large</Small>
-              </Copy>
-              <Row>
-                <View style={{ flex: 2 }} />
-                <Small style={{ flex: 1 }}>AMOUNT</Small>
-                <View style={{ width: 48 }} />
-              </Row>
-              {g.variations.map((v, j) => (
-                <Row key={v.id} style={{ gap: 8 }}>
-                  <Field
-                    style={{ flex: 2 }}
-                    value={v.name}
-                    onChange={(name) =>
-                      groupChange(i, {
-                        variations: g.variations.map((x, k) =>
-                          k === j ? { ...x, name } : x,
-                        ),
-                      })
-                    }
-                    placeholder="Variation name"
-                    label={undefined}
-                    accessibilityLabel={`Variation ${j + 1} name`}
-                  />
-                  <Field
-                    style={{ flex: 1, minWidth: 64 }}
-                    value={String(v.amount / 100)}
-                    keyboardType="decimal-pad"
-                    onChange={(amount) =>
-                      groupChange(i, {
-                        variations: g.variations.map((x, k) =>
-                          k === j
-                            ? { ...x, amount: Math.round(Number(amount) * 100) }
-                            : x,
-                        ),
-                      })
-                    }
-                    accessibilityLabel={`Variation ${j + 1} amount`}
-                  />
-                  {j > 0 ? (
-                    <Circle
-                      kind="minus"
-                      label={`Delete variation ${j + 1}`}
+          {itemGroupsVisible && (
+            <>
+              {groups.map((g, i) => (
+                <Box
+                  key={g.id}
+                  style={{
+                    backgroundColor: "#d9d9d9",
+                    borderRadius: 10,
+                    padding: 20,
+                    gap: 24,
+                  }}
+                >
+                  <Box style={{ gap: 8 }}>
+                    <Row style={{ minHeight: 44 }}>
+                      <Copy style={{ flex: 1 }}>Item</Copy>
+                      {groups.length > 1 && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove item group ${g.name || i + 1}`}
+                          onPress={() =>
+                            setGroups((current) =>
+                              current.length > 1
+                                ? current.filter((group) => group.id !== g.id)
+                                : current,
+                            )
+                          }
+                          style={({ pressed }) => ({
+                            width: 44,
+                            height: 44,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            opacity: pressed ? 0.6 : 1,
+                          })}
+                        >
+                          <Copy style={{ fontSize: 28, lineHeight: 32 }}>
+                            ×
+                          </Copy>
+                        </Pressable>
+                      )}
+                    </Row>
+                    <Field
+                      accessibilityLabel="Item"
+                      placeholder="Example: Size, Milk Type, Strength"
+                      value={g.name}
+                      onChange={(name) => groupChange(i, { name })}
+                    />
+                  </Box>
+                  <Copy>
+                    Variation <Small>Example: Reg, Large, X Large</Small>
+                  </Copy>
+                  <Row>
+                    <View style={{ flex: 2 }} />
+                    <Small style={{ flex: 1 }}>AMOUNT</Small>
+                    <View style={{ width: 48 }} />
+                  </Row>
+                  {g.variations.map((v, j) => (
+                    <Row key={v.id} style={{ gap: 8 }}>
+                      <Field
+                        style={{ flex: 2 }}
+                        value={v.name}
+                        onChange={(name) =>
+                          groupChange(i, {
+                            variations: g.variations.map((x, k) =>
+                              k === j ? { ...x, name } : x,
+                            ),
+                          })
+                        }
+                        placeholder="Variation name"
+                        label={undefined}
+                        accessibilityLabel={`Variation ${j + 1} name`}
+                      />
+                      <Field
+                        style={{ flex: 1, minWidth: 64 }}
+                        value={amountInputs[v.id] ?? String(v.amount / 100)}
+                        keyboardType="decimal-pad"
+                        onChange={(amount) => {
+                          if (!/^\d*(?:\.\d{0,2})?$/.test(amount)) return;
+                          setAmountInputs((current) => ({
+                            ...current,
+                            [v.id]: amount,
+                          }));
+                          groupChange(i, {
+                            variations: g.variations.map((x, k) =>
+                              k === j
+                                ? {
+                                    ...x,
+                                    amount: Math.round(
+                                      Number(amount === "." ? "0" : amount) *
+                                        100,
+                                    ),
+                                  }
+                                : x,
+                            ),
+                          });
+                        }}
+                        accessibilityLabel={`Variation ${j + 1} amount`}
+                      />
+                      {j > 0 ? (
+                        <Circle
+                          kind="minus"
+                          label={`Delete variation ${j + 1}`}
+                          onPress={() =>
+                            groupChange(i, {
+                              variations: g.variations.filter(
+                                (_, k) => k !== j,
+                              ),
+                            })
+                          }
+                        />
+                      ) : (
+                        <View style={{ width: 48 }} />
+                      )}
+                    </Row>
+                  ))}
+                  {g.variations.length < 30 && (
+                    <Row style={{ justifyContent: "flex-end" }}>
+                      <Small>Add variation ({g.variations.length}/30)</Small>
+                      <Circle
+                        kind="plus"
+                        label="Add variation"
+                        onPress={() =>
+                          groupChange(i, {
+                            variations: [
+                              ...g.variations,
+                              { id: uid(), name: "", amount: 0 },
+                            ],
+                          })
+                        }
+                      />
+                    </Row>
+                  )}
+                  <Box style={{ gap: 8 }}>
+                    <Check
+                      label="Allow multiple selections"
+                      checked={g.allowMultiple === true}
                       onPress={() =>
-                        groupChange(i, {
-                          variations: g.variations.filter((_, k) => k !== j),
-                        })
+                        groupChange(i, { allowMultiple: !g.allowMultiple })
                       }
                     />
-                  ) : (
-                    <View style={{ width: 48 }} />
-                  )}
-                </Row>
+                    <Small>
+                      When enabled, customers can choose more than one variation
+                      in this item group.
+                    </Small>
+                    <Check
+                      checked={templateGroupIds.includes(g.id)}
+                      onPress={() =>
+                        setTemplateGroupIds((current) =>
+                          current.includes(g.id)
+                            ? current.filter((id) => id !== g.id)
+                            : [...current, g.id],
+                        )
+                      }
+                      label="Save as Item template"
+                    />
+                  </Box>
+                </Box>
               ))}
-              {g.variations.length < 30 && (
-                <Row style={{ justifyContent: "flex-end" }}>
-                  <Small>Add variation ({g.variations.length}/30)</Small>
-                  <Circle
-                    kind="plus"
-                    label="Add variation"
-                    onPress={() =>
-                      groupChange(i, {
-                        variations: [
-                          ...g.variations,
-                          { id: uid(), name: "", amount: 0 },
-                        ],
-                      })
-                    }
-                  />
-                </Row>
-              )}
-              {i > 0 && (
+              {groups.length < 10 && (
                 <Btn
                   outline
-                  onPress={() => setGroups(groups.filter((_, j) => i !== j))}
+                  onPress={() => {
+                    setGroupTemplateIds([]);
+                    setRenamingTemplate(null);
+                    setDeletingTemplateId(null);
+                    setAddGroupStep("choose");
+                  }}
                 >
-                  Remove item group
+                  Add item group
                 </Btn>
               )}
-            </Box>
-          ))}
-          {groups.length < 10 && (
-            <Btn
-              outline
-              onPress={() =>
-                setGroups([
-                  ...groups,
-                  {
-                    id: uid(),
-                    name: "",
-                    variations: [{ id: uid(), name: "", amount: 0 }],
-                  },
-                ])
-              }
-            >
-              Add item group
-            </Btn>
-          )}
-          <Check
-            checked={template}
-            onPress={() => setTemplate(!template)}
-            label="Save as Item template"
-          />
-          <Btn
-            style={{ width: 172, alignSelf: "flex-end" }}
-            onPress={() => void save()}
-          >
-            {editing ? "Update" : "Add"}
-          </Btn>
-          {editing && (
-            <>
-              <Copy>Item preview</Copy>
-              <Box style={{ backgroundColor: "#e8e8e8", padding: 20 }}>
-                <Copy style={{ fontSize: 20 }}>{sub}</Copy>
-                {groups.map((g) => (
-                  <Box key={g.id}>
-                    <Copy>{g.name.toUpperCase()}</Copy>
-                    <Row style={{ flexWrap: "wrap" }}>
-                      {g.variations.map((v) => (
-                        <View
-                          key={v.id}
-                          style={{
-                            padding: 12,
-                            backgroundColor: "white",
-                            borderRadius: 4,
-                          }}
-                        >
-                          <Copy>
-                            {v.name} · {money(v.amount)}
-                          </Copy>
-                        </View>
-                      ))}
-                    </Row>
+              <Btn
+                style={{ width: 120, alignSelf: "flex-end" }}
+                onPress={() => void save()}
+              >
+                {editing ? "Update" : "Add"}
+              </Btn>
+              {editing && (
+                <>
+                  <Copy>Item preview</Copy>
+                  <Box style={{ backgroundColor: "#e8e8e8", padding: 20 }}>
+                    <Copy style={{ fontSize: 20 }}>{sub}</Copy>
+                    {groups.map((g) => (
+                      <Box key={g.id}>
+                        <Copy>{g.name.toUpperCase()}</Copy>
+                        <Row style={{ flexWrap: "wrap" }}>
+                          {g.variations.map((v) => (
+                            <View
+                              key={v.id}
+                              style={{
+                                padding: 12,
+                                backgroundColor: "white",
+                                borderRadius: 4,
+                              }}
+                            >
+                              <Copy>
+                                {v.name} · {money(v.amount)}
+                              </Copy>
+                            </View>
+                          ))}
+                        </Row>
+                      </Box>
+                    ))}
                   </Box>
-                ))}
-              </Box>
+                </>
+              )}
             </>
           )}
         </Section>
@@ -420,6 +548,215 @@ export default function MenuBuilder() {
           </Box>
         ))}
       </Section>
+      <Dialog
+        visible={addGroupStep !== null}
+        title="Add item group"
+        onClose={() => setAddGroupStep(null)}
+      >
+        {addGroupStep === "choose" ? (
+          <>
+            <Copy>
+              Would you like to create a new item group or use existing item
+              group templates?
+            </Copy>
+            <Btn onPress={() => addGroups()}>Create new item group</Btn>
+            <Btn
+              outline
+              disabled={!groupTemplates.length}
+              onPress={() => setAddGroupStep("template")}
+            >
+              Use item group templates
+            </Btn>
+            {!groupTemplates.length && (
+              <Small>
+                No item group templates yet. Save a menu item with “Save as Item
+                template” to reuse its groups here.
+              </Small>
+            )}
+          </>
+        ) : (
+          <>
+            <ScrollView
+              style={{ maxHeight: 300, flexShrink: 1 }}
+              contentContainerStyle={{ gap: 12 }}
+            >
+              <Copy>
+                Select the item groups to add. Each copy can be edited
+                independently.
+              </Copy>
+              <Small>
+                You can add {remainingGroupSlots} more item group
+                {remainingGroupSlots === 1 ? "" : "s"}.
+              </Small>
+              {groupTemplates.map((item) => {
+                const checked = groupTemplateIds.includes(item.id);
+                return (
+                  <Box
+                    key={item.id}
+                    style={{
+                      padding: 12,
+                      gap: 8,
+                      borderWidth: 1,
+                      borderColor: "#b3b3b3",
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Row>
+                      <View style={{ flex: 1 }}>
+                        <Check
+                          label={item.label}
+                          checked={checked}
+                          disabled={
+                            !checked &&
+                            groupTemplateIds.length >= remainingGroupSlots
+                          }
+                          onPress={() =>
+                            setGroupTemplateIds((current) =>
+                              current.includes(item.id)
+                                ? current.filter((id) => id !== item.id)
+                                : current.length < remainingGroupSlots
+                                  ? [...current, item.id]
+                                  : current,
+                            )
+                          }
+                        />
+                      </View>
+                      <Row style={{ gap: 6 }}>
+                        <Btn
+                          compact
+                          outline
+                          label={`Rename ${item.label} template`}
+                          onPress={() => {
+                            setDeletingTemplateId(null);
+                            setRenamingTemplate({
+                              id: item.id,
+                              name: item.label,
+                            });
+                          }}
+                        >
+                          Rename
+                        </Btn>
+                        <Btn
+                          compact
+                          outline
+                          label={`Delete ${item.label} template`}
+                          onPress={() => {
+                            setRenamingTemplate(null);
+                            setDeletingTemplateId(item.id);
+                          }}
+                        >
+                          Delete
+                        </Btn>
+                      </Row>
+                    </Row>
+                    {deletingTemplateId === item.id && (
+                      <Box style={{ gap: 8 }}>
+                        <Small>
+                          Delete this saved group template? Existing menu items
+                          will stay unchanged.
+                        </Small>
+                        <Row>
+                          <Btn
+                            compact
+                            outline
+                            onPress={() => setDeletingTemplateId(null)}
+                          >
+                            Cancel
+                          </Btn>
+                          <Btn
+                            compact
+                            label={`Confirm delete ${item.label} template`}
+                            onPress={() =>
+                              void run(async () => {
+                                await api("/menu/group-template/delete", {
+                                  templateId: item.templateId,
+                                  groupId: item.group.id,
+                                });
+                                setGroupTemplateIds((current) =>
+                                  current.filter((id) => id !== item.id),
+                                );
+                                setDeletingTemplateId(null);
+                                await refresh();
+                              })
+                            }
+                          >
+                            Delete template
+                          </Btn>
+                        </Row>
+                      </Box>
+                    )}
+                    {renamingTemplate?.id === item.id && (
+                      <Box style={{ gap: 8 }}>
+                        <Field
+                          label="Template name"
+                          value={renamingTemplate.name}
+                          maxLength={80}
+                          onChange={(name) =>
+                            setRenamingTemplate({ id: item.id, name })
+                          }
+                        />
+                        <Row>
+                          <Btn
+                            small
+                            disabled={!renamingTemplate.name.trim()}
+                            onPress={() =>
+                              void run(async () => {
+                                await api("/menu/group-template/rename", {
+                                  templateId: item.templateId,
+                                  groupId: item.group.id,
+                                  name: renamingTemplate.name,
+                                });
+                                await refresh();
+                                setRenamingTemplate(null);
+                              })
+                            }
+                          >
+                            Save name
+                          </Btn>
+                          <Btn
+                            small
+                            outline
+                            onPress={() => setRenamingTemplate(null)}
+                          >
+                            Cancel
+                          </Btn>
+                        </Row>
+                      </Box>
+                    )}
+                    {item.group.allowMultiple && (
+                      <Small>Multiple selections allowed</Small>
+                    )}
+                    {checked &&
+                      item.group.variations.map((variation) => (
+                        <Row key={variation.id}>
+                          <Copy style={{ flex: 1 }}>{variation.name}</Copy>
+                          <Copy>{money(variation.amount, currency)}</Copy>
+                        </Row>
+                      ))}
+                  </Box>
+                );
+              })}
+            </ScrollView>
+            <Btn
+              disabled={
+                !selectedGroupTemplates.length ||
+                selectedGroupTemplates.length > remainingGroupSlots ||
+                renamingTemplate !== null ||
+                deletingTemplateId !== null
+              }
+              onPress={() => {
+                if (selectedGroupTemplates.length)
+                  addGroups(selectedGroupTemplates.map((item) => item.group));
+              }}
+            >
+              Add selected groups ({selectedGroupTemplates.length})
+            </Btn>
+            <Btn outline onPress={() => setAddGroupStep("choose")}>
+              Back
+            </Btn>
+          </>
+        )}
+      </Dialog>
       <Dialog
         visible={!!remove}
         title="Delete menu"

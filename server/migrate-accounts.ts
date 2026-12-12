@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import type { Storage } from "./storage";
+import { migrateCustomerProfiles } from "./customer-profile";
 
 // One-time compatibility upgrade for databases created before direct accounts.
 // Originals are archived before the retired entities and links are removed.
-export async function migrateAccounts(db: Storage) {
+async function migrateDirectAccounts(db: Storage) {
   const id = "direct-voucher-accounts-v1";
   if (await db.get("migrations", id)) return;
   await db.atomic(async () => {
@@ -82,4 +83,9 @@ export async function migrateAccounts(db: Storage) {
     }
     await db.put("migrations", { id, completedAt: Date.now() });
   });
+}
+
+export async function migrateAccounts(db: Storage) {
+  await migrateDirectAccounts(db);
+  await migrateCustomerProfiles(db);
 }

@@ -1,0 +1,1920 @@
+{
+  "Coffee": [
+    {
+      "subcategory": "Latte",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            },
+            {
+              "name": "Large",
+              "amount": 620
+            },
+            {
+              "name": "X Large",
+              "amount": 650
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Cappuccino",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            },
+            {
+              "name": "Large",
+              "amount": 620
+            },
+            {
+              "name": "X Large",
+              "amount": 650
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Flat White",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            },
+            {
+              "name": "Large",
+              "amount": 620
+            },
+            {
+              "name": "X Large",
+              "amount": 650
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Long Black",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            },
+            {
+              "name": "Large",
+              "amount": 620
+            },
+            {
+              "name": "X Large",
+              "amount": 650
+            }
+          ]
+        },
+        {
+          "name": "Side",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Hot milk",
+              "amount": 0
+            },
+            {
+              "name": "Cold milk",
+              "amount": 0
+            },
+            {
+              "name": "Cold water",
+              "amount": 0
+            },
+            {
+              "name": "Hot water",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Ristretto",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Single",
+              "amount": 450
+            },
+            {
+              "name": "Double",
+              "amount": 500
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 70
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Piccolo",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 550
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Espresso",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Single",
+              "amount": 520
+            },
+            {
+              "name": "Double",
+              "amount": 620
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Short Macchiato",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Long Macchiato",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 550
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Magic",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 550
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Extra hot",
+              "amount": 0
+            },
+            {
+              "name": "Decaf",
+              "amount": 50
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Mocha",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            },
+            {
+              "name": "Large",
+              "amount": 620
+            },
+            {
+              "name": "X Large",
+              "amount": 650
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "1/4 Strength",
+              "amount": 0
+            },
+            {
+              "name": "1/2 Strength",
+              "amount": 0
+            },
+            {
+              "name": "Normal",
+              "amount": 0
+            },
+            {
+              "name": "Extra shot",
+              "amount": 50
+            },
+            {
+              "name": "Black",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Hot Chocolate",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 520
+            },
+            {
+              "name": "Large",
+              "amount": 620
+            },
+            {
+              "name": "X Large",
+              "amount": 650
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Mods",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Extra hot",
+              "amount": 0
+            },
+            {
+              "name": "No marshallow",
+              "amount": 0
+            },
+            {
+              "name": "Add marshmallow",
+              "amount": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Chai Latte",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 650
+            },
+            {
+              "name": "Large",
+              "amount": 750
+            },
+            {
+              "name": "X Large",
+              "amount": 850
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Sugar",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "No sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/4 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1/2 sugar",
+              "amount": 0
+            },
+            {
+              "name": "1 sugar",
+              "amount": 0
+            },
+            {
+              "name": "2 sugars",
+              "amount": 0
+            }
+          ]
+        },
+        {
+          "name": "Strength",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Weak",
+              "amount": 0
+            },
+            {
+              "name": "Strong",
+              "amount": 0
+            },
+            {
+              "name": "Dirty",
+              "amount": 70
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Affogato",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Default",
+              "amount": 1000
+            },
+            {
+              "name": "Make it boozy",
+              "amount": 1300
+            }
+          ]
+        },
+        {
+          "name": "Ice Extras",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Whipped Cream",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 50
+            },
+            {
+              "name": "Caramel",
+              "amount": 50
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 50
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "Tea": [
+    {
+      "subcategory": "English Breakfast",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "For One",
+              "amount": 550
+            },
+            {
+              "name": "For Two",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": true,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Earl Grey",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "For One",
+              "amount": 550
+            },
+            {
+              "name": "For Two",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Green Tea",
+      "groups": [
+        {
+          "name": "Tea Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "For One",
+              "amount": 550
+            },
+            {
+              "name": "For Two",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Peppermint",
+      "groups": [
+        {
+          "name": "Tea Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "For One",
+              "amount": 550
+            },
+            {
+              "name": "For Two",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "name": "Milk",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Full Cream",
+              "amount": 0
+            },
+            {
+              "name": "Skim",
+              "amount": 0
+            },
+            {
+              "name": "Soy Milk",
+              "amount": 50
+            },
+            {
+              "name": "Almond Milk",
+              "amount": 50
+            },
+            {
+              "name": "Lactose Free",
+              "amount": 50
+            },
+            {
+              "name": "Oat",
+              "amount": 50
+            }
+          ]
+        },
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Decaf",
+              "amount": 50
+            },
+            {
+              "name": "Vanilla",
+              "amount": 100
+            },
+            {
+              "name": "Caramel",
+              "amount": 100
+            },
+            {
+              "name": "Hazelnut",
+              "amount": 150
+            },
+            {
+              "name": "Honey",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "Food": [
+    {
+      "subcategory": "Avocado Toast",
+      "groups": [
+        {
+          "name": "Extras",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Bacon",
+              "amount": 500
+            },
+            {
+              "name": "Smoked Salmon",
+              "amount": 700
+            },
+            {
+              "name": "Spinach",
+              "amount": 400
+            },
+            {
+              "name": "Egg",
+              "amount": 400
+            },
+            {
+              "name": "Tomato",
+              "amount": 200
+            },
+            {
+              "name": "Mushroom",
+              "amount": 400
+            },
+            {
+              "name": "Chicken",
+              "amount": 600
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Banana Bread",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "With plain butter",
+              "amount": 1100
+            },
+            {
+              "name": "Plain (fresh)",
+              "amount": 1000
+            },
+            {
+              "name": "With Cinnamon",
+              "amount": 1200
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "Kids menu": [
+    {
+      "subcategory": "Babycino",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 350
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "subcategory": "Kids Toastie",
+      "groups": [
+        {
+          "name": "Size",
+          "allowMultiple": false,
+          "variations": [
+            {
+              "name": "Reg",
+              "amount": 600
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

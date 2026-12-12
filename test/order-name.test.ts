@@ -5,21 +5,35 @@ import { Database } from "./support/database";
 import { Domain } from "../server/domain";
 import type { MenuItem, User } from "../src/types";
 
-test("order names require 1–20 letters and input removes digits, punctuation and spaces", () => {
-  for (const name of ["Alice", "José", "王小明", "A".repeat(20)])
+test("order names allow letters and spaces up to 20 characters and reject blank names", () => {
+  for (const name of [
+    "Alice",
+    "John Smith",
+    "José Pérez",
+    "王小明",
+    "A".repeat(20),
+    "Alice " + "B".repeat(14),
+  ])
     assert.equal(isOrderName(name), true);
   for (const name of [
     undefined,
     null,
     "",
     " ",
-    "John Smith",
+    "   ",
+    "John\tSmith",
+    "John\nSmith",
     "Anne-Marie",
     "Sam1",
     "A".repeat(21),
   ])
     assert.equal(isOrderName(name), false);
-  assert.equal(cleanOrderName(" Jo3hn! Smith_ "), "JohnSmith");
+  assert.equal(cleanOrderName("Jo3hn! Smith_"), "John Smith");
+  assert.equal(cleanOrderName("John "), "John ");
+  assert.equal(
+    cleanOrderName("Alice " + "B".repeat(20)),
+    "Alice " + "B".repeat(14),
+  );
   assert.equal(cleanOrderName("A".repeat(30)), "A".repeat(20));
 });
 
@@ -32,7 +46,7 @@ async function setup() {
   const body = {
     storeId: item.storeId,
     useVouchers: true,
-    orderName: "Alice",
+    orderName: "Alice Smith",
     lines: [
       {
         itemId: item.id,
@@ -56,11 +70,14 @@ test("a successful order uses the entered name and remembers it per account with
       undefined,
     );
     const result = await d.fulfill(checkout.id, "voucher");
-    assert.equal(result.customer, "Alice");
+    assert.equal(result.customer, "Alice Smith");
     const account = (await db.get<User>("users", customer.id))!;
-    assert.equal(account.lastOrderName, "Alice");
+    assert.equal(account.lastOrderName, "Alice Smith");
     assert.equal(account.name, customer.name);
-    assert.equal((await d.bootstrap(account)).user!.lastOrderName, "Alice");
+    assert.equal(
+      (await d.bootstrap(account)).user!.lastOrderName,
+      "Alice Smith",
+    );
     const other = (await db.get<User>("users", "demo-owner"))!;
     assert.equal(other.lastOrderName, undefined);
     const abandoned = await d.orderDraft(
@@ -71,7 +88,7 @@ test("a successful order uses the entered name and remembers it per account with
     await d.cancelCheckout(abandoned.id);
     assert.equal(
       (await db.get<User>("users", customer.id))!.lastOrderName,
-      "Alice",
+      "Alice Smith",
     );
     const next = await d.orderDraft(
       customer,
@@ -96,7 +113,8 @@ test("missing or invalid order names cannot create a checkout even if a previous
     for (const [index, name] of [
       undefined,
       "",
-      "Alice Smith",
+      "Alice\tSmith",
+      "   ",
       "Alice1",
       "A".repeat(21),
     ].entries())
@@ -106,7 +124,7 @@ test("missing or invalid order names cannot create a checkout even if a previous
           { ...body, orderName: name },
           `invalid-${index}`,
         ),
-        /Enter a name using letters only/,
+        /Enter a name using letters and spaces/,
       );
     assert.equal((await db.list("checkouts")).length, before);
     assert.equal(

@@ -26,16 +26,20 @@ test("HTTP authentication, session cookie, access control and logout work end to
     assert.equal((await post("/menu/template", { name: "Tea" })).status, 401);
     assert.equal((await post("/auth/request", { email: "bad" })).status, 400);
     const code = await (
-      await post("/auth/request", { email: "owner@cafe.test" })
+      await post("/auth/request", { email: "new-owner@cafe.test" })
     ).json();
     const response = await post("/auth/verify", {
-      email: "owner@cafe.test",
+      email: "new-owner@cafe.test",
       code: code.developmentCode,
     });
     assert.equal(response.status, 200);
     const cookie = response.headers.get("set-cookie")!.split(";")[0];
     assert.ok(response.headers.get("set-cookie")!.includes("HttpOnly"));
     assert.equal((await response.json()).token, undefined);
+    assert.equal(
+      (await post("/auth/role", { role: "owner" }, cookie)).status,
+      200,
+    );
     const b = await (
       await fetch(base + "/bootstrap", { headers: { Cookie: cookie } })
     ).json();

@@ -60,7 +60,10 @@ test("owner and admin generate vouchers directly into their accounts with one re
     assert.equal(jobs.length, 2);
     assert.ok(jobs.every((job) => job.subject === "Your Café voucher receipt"));
     const customer = (await db.get<User>("users", "demo-customer-user"))!;
-    await assert.rejects(d.generateDraft(customer, form), /access/);
+    const purchase = await d.generateDraft(customer, form);
+    assert.equal(purchase.store.id, "demo-cafe");
+    assert.equal(purchase.payload.assignedEmail, customer.email);
+    assert.equal(purchase.total, form.quantity * form.amount);
   } finally {
     await db.close();
   }

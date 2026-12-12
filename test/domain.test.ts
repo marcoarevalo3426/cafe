@@ -8,6 +8,18 @@ async function setup() {
   const db = new Database(":memory:");
   const d = new Domain(db, true);
   await d.seed();
+  // Keep financial scenarios independent of the editable pre-built menu catalog.
+  const item = (await db.list<MenuItem>("menu"))[0];
+  await db.put("menu", {
+    ...item,
+    groups: [
+      {
+        id: "test-size",
+        name: "Size",
+        variations: [{ id: "test-reg", name: "Reg", amount: 520 }],
+      },
+    ],
+  });
   const owner = (await db.get<User>("users", "demo-owner"))!,
     customer = (await db.get<User>("users", "demo-customer-user"))!;
   return { db, d, owner, customer };

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { View, Pressable } from "react-native";
+import { View, Pressable, ScrollView } from "react-native";
 import {
   Box,
   Row,
@@ -11,12 +11,17 @@ import {
   Choice,
   Empty,
   Link,
-  Select,
 } from "./ui";
 import { useApp } from "./context";
 import { money, type CartLine, type VerifiedVoucher } from "./types";
 import { VoucherCodeField } from "./VoucherCodeField";
 import { cleanOrderName, isOrderName } from "./order-name";
+import { MenuVariations } from "./MenuVariations";
+import { selectedVariations, variationIds } from "./menu-selections";
+import {
+  cardPaymentsAllowed,
+  cardPaymentsDisabledMessage,
+} from "./payment-policy";
 import { api, requestKey } from "./api";
 import { externalLink, openLink } from "./platform";
 import {
@@ -35,7 +40,9 @@ export function MyCafe() {
       <Row style={{ flexWrap: "wrap", gap: 16 }}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => (data.user ? nav("Vouchers") : nav("Sign up"))}
+          onPress={() =>
+            data.user ? nav("Generate vouchers") : nav("Sign up")
+          }
           style={{
             minHeight: 85,
             flexBasis: 173,
@@ -101,12 +108,38 @@ export function CafeMenu() {
           </Link>
         </Box>
       )}
-      <Select
-        label="Category"
-        value={filter}
-        onChange={setFilter}
-        options={categories.map((c) => ({ value: c, label: c }))}
-      />
+      <ScrollView
+        horizontal
+        accessibilityRole="tablist"
+        accessibilityLabel="Menu categories"
+        style={{ flexGrow: 0 }}
+        contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
+      >
+        {categories.map((category) => (
+          <Pressable
+            key={category}
+            accessibilityRole="tab"
+            accessibilityLabel={category}
+            accessibilityState={{ selected: filter === category }}
+            onPress={() => setFilter(category)}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderWidth: 1,
+              borderColor: "#2c2c2c",
+              borderRadius: 8,
+              justifyContent: "center",
+              backgroundColor: filter === category ? "#000" : "#fff",
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <Copy style={{ color: filter === category ? "#fff" : "#000" }}>
+              {category}
+            </Copy>
+          </Pressable>
+        ))}
+      </ScrollView>
       {menu
         .filter((m) => filter === "All" || m.category === filter)
         .map((item) => (
@@ -131,17 +164,6 @@ export function CafeMenu() {
               </Copy>
               <Copy>＋</Copy>
             </Row>
-            <Small>{item.category}</Small>
-            <Copy>
-              {money(
-                item.groups.reduce(
-                  (s, g) => s + Math.min(...g.variations.map((v) => v.amount)),
-                  0,
-                ),
-                store?.currency,
-              )}
-              +
-            </Copy>
           </Pressable>
         ))}
       {!menu.length && <Empty>The cafe is still preparing its menu.</Empty>}
@@ -163,19 +185,16 @@ export function MenuItemScreen() {
     nav,
     notice,
   } = useApp();
-  const [choices, setChoices] = useState<Record<string, string>>({}),
+  const [choices, setChoices] = useState<CartLine["selections"]>({}),
     [quantity, setQuantity] = useState(1),
     [note, setNote] = useState("");
   if (!item) return <Empty>Select an item from the cafe menu.</Empty>;
+  const selected = selectedVariations(item, choices);
   const total =
-    item.groups.reduce(
-      (sum, g) =>
-        sum + (g.variations.find((v) => v.id === choices[g.id])?.amount ?? 0),
-      0,
-    ) * quantity;
+    selected.reduce((sum, variation) => sum + variation.amount, 0) * quantity;
   function add() {
-    if (item!.groups.some((g) => !choices[g.id])) {
-      notice("Select a variation for each item.");
+    if (item!.groups.some((g) => !variationIds(choices[g.id]).length)) {
+      notice("Select at least one variation for each item.");
       return;
     }
     setCart([
@@ -190,24 +209,15 @@ export function MenuItemScreen() {
         {item.subcategory}
       </Copy>
       {item.groups.map((g) => (
-        <Box key={g.id} style={{ backgroundColor: "#e8e8e8", padding: 16 }}>
-          <Copy style={{ fontWeight: "600" }}>{g.name.toUpperCase()}</Copy>
-          <Row style={{ flexWrap: "wrap", gap: 12 }}>
-            {g.variations.map((v) => (
-              <Btn
-                key={v.id}
-                outline={choices[g.id] !== v.id}
-                onPress={() => setChoices({ ...choices, [g.id]: v.id })}
-              >
-                {v.name} ·{" "}
-                {money(
-                  v.amount,
-                  data.stores.find((s) => s.id === storeId)?.currency,
-                )}
-              </Btn>
-            ))}
-          </Row>
-        </Box>
+        <MenuVariations
+          key={g.id}
+          group={g}
+          selection={choices[g.id]}
+          currency={data.stores.find((s) => s.id === storeId)?.currency}
+          onChange={(ids) =>
+            setChoices((current) => ({ ...current, [g.id]: ids }))
+          }
+        />
       ))}
       <Field
         label="Note"
@@ -217,25 +227,30 @@ export function MenuItemScreen() {
         multiline
         maxLength={500}
       />
-      <Row style={{ justifyContent: "center" }}>
-        <Btn
-          label="Decrease quantity"
-          outline
-          disabled={quantity === 1}
-          onPress={() => setQuantity(quantity - 1)}
-        >
-          −
-        </Btn>
-        <Copy accessibilityLabel="Quantity">{quantity}</Copy>
-        <Btn
-          label="Increase quantity"
-          outline
-          disabled={quantity === 99}
-          onPress={() => setQuantity(quantity + 1)}
-        >
-          +
-        </Btn>
-      </Row>
+      <Box style={{ gap: 12, alignItems: "center" }}>
+        <Copy style={{ textAlign: "center" }}>How many?</Copy>
+        <Row style={{ justifyContent: "center" }}>
+          <Btn
+            label="Decrease quantity"
+            circle
+            outline
+            disabled={quantity === 1}
+            onPress={() => setQuantity(quantity - 1)}
+          >
+            −
+          </Btn>
+          <Copy accessibilityLabel="Quantity">{quantity}</Copy>
+          <Btn
+            label="Increase quantity"
+            circle
+            outline
+            disabled={quantity === 99}
+            onPress={() => setQuantity(quantity + 1)}
+          >
+            +
+          </Btn>
+        </Row>
+      </Box>
       <Btn
         onPress={() => {
           if (!data.user) {
@@ -246,8 +261,14 @@ export function MenuItemScreen() {
           add();
         }}
       >
-        Add to cart ·{" "}
-        {money(total, data.stores.find((s) => s.id === storeId)?.currency)}
+        Add to cart
+        {selected.length > 0 && (
+          <>
+            {" "}
+            ·{" "}
+            {money(total, data.stores.find((s) => s.id === storeId)?.currency)}
+          </>
+        )}
       </Btn>
       <Btn outline onPress={() => nav(cart.length ? "View cart" : "Cafe menu")}>
         View Cart ({cart.length})
@@ -290,11 +311,8 @@ export function Cart() {
   let total = 0;
   const rows = cart.map((line, index) => {
     const item = data.menu.find((m) => m.id === line.itemId);
-    const variants =
-      item?.groups
-        .map((g) => g.variations.find((v) => v.id === line.selections[g.id]))
-        .filter(Boolean) ?? [];
-    const unit = variants.reduce((sum, v) => sum + v!.amount, 0);
+    const variants = item ? selectedVariations(item, line.selections) : [];
+    const unit = variants.reduce((sum, v) => sum + v.amount, 0);
     total += unit * line.quantity;
     return { line, index, item, unit, variants };
   });
@@ -306,21 +324,33 @@ export function Cart() {
     Date.now(),
     verifiedVoucher,
   );
-  const selectedPayment = cartPaymentMethod(balance, storeId, paymentChoice);
+  const allowCard = cardPaymentsAllowed(data.user);
+  const selectedPayment = allowCard
+    ? cartPaymentMethod(balance, storeId, paymentChoice)
+    : balance > 0
+      ? "voucher"
+      : null;
   const useVoucher = selectedPayment === "voucher";
   const applied = useVoucher ? Math.min(total, balance) : 0;
   const remaining = total - applied;
   function selectPayment(method: CartPaymentMethod) {
-    if (pending || (method === "voucher" && balance <= 0)) return;
+    if (
+      pending ||
+      (method === "voucher" && balance <= 0) ||
+      (method === "card" && !allowCard)
+    )
+      return;
     setPaymentChoice({ storeId, method });
     key.current = requestKey();
   }
   async function submit() {
     await run(async () => {
       if (!cart.length) throw new Error("Your cart is empty.");
+      if (!allowCard && remaining > 0)
+        throw new Error(cardPaymentsDisabledMessage);
       if (!isOrderName(orderName))
         throw new Error(
-          "Enter a name using letters only (maximum 20 characters).",
+          "Enter a name using letters and spaces (maximum 20 characters).",
         );
       const r = await api(
         "/checkout",
@@ -382,7 +412,7 @@ export function Cart() {
                 key.current = requestKey();
               }}
             />
-            <Small>Required. Letters only, up to 20 characters.</Small>
+            <Small>Required. Letters and spaces, up to 20 characters.</Small>
           </Box>
           {rows.map(({ line, index, item, unit, variants }) => (
             <Box
@@ -410,15 +440,13 @@ export function Cart() {
               {editIndex === index && (
                 <Box>
                   {item?.groups.map((g) => (
-                    <Select
+                    <MenuVariations
                       key={g.id}
-                      label={g.name}
-                      value={line.selections[g.id] ?? ""}
-                      options={g.variations.map((v) => ({
-                        value: v.id,
-                        label: `${v.name} · ${money(v.amount, store?.currency)}`,
-                      }))}
-                      onChange={(value) => {
+                      group={g}
+                      selection={line.selections[g.id]}
+                      currency={store?.currency}
+                      disabled={!!pending}
+                      onChange={(ids) => {
                         key.current = requestKey();
                         setCart(
                           cart.map((x, i) =>
@@ -427,7 +455,7 @@ export function Cart() {
                                   ...x,
                                   selections: {
                                     ...x.selections,
-                                    [g.id]: value,
+                                    [g.id]: ids,
                                   },
                                 }
                               : x,
@@ -526,7 +554,7 @@ export function Cart() {
             </Choice>
             <Choice
               selected={selectedPayment === "card"}
-              disabled={!!pending}
+              disabled={!!pending || !allowCard}
               onPress={() => selectPayment("card")}
             >
               {data.cards.length
@@ -534,6 +562,7 @@ export function Cart() {
                 : "Card / Apple Pay / Google Pay"}
             </Choice>
           </View>
+          {!allowCard && <Small>{cardPaymentsDisabledMessage}</Small>}
           {useVoucher && applied > 0 && (
             <Small>
               Voucher credit applied: {money(applied, store?.currency)}. Voucher
@@ -543,13 +572,15 @@ export function Cart() {
           )}
           <Row accessibilityLiveRegion="polite">
             <Copy style={{ flex: 1, fontWeight: "600" }}>
-              Remaining to pay by card
+              {allowCard
+                ? "Remaining to pay by card"
+                : "Additional voucher balance needed"}
             </Copy>
             <Copy style={{ fontWeight: "600" }}>
               {money(remaining, store?.currency)}
             </Copy>
           </Row>
-          {remaining > 0 && (
+          {remaining > 0 && allowCard && (
             <>
               {useVoucher && (
                 <Small>
@@ -606,7 +637,7 @@ export function Cart() {
             <Btn
               disabled={
                 !isOrderName(orderName) ||
-                (remaining > 0 && !data.paymentsEnabled)
+                (remaining > 0 && (!data.paymentsEnabled || !allowCard))
               }
               onPress={() => void submit()}
             >
@@ -626,7 +657,7 @@ export function Success() {
         ✓
       </Copy>
       <Copy style={{ fontWeight: "600", textAlign: "center", fontSize: 22 }}>
-        Payment successful
+        Your order has been placed
       </Copy>
       <Copy style={{ textAlign: "center" }}>
         Your order will be ready shortly. Thank you.

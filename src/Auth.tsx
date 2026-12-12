@@ -124,13 +124,19 @@ export default function Auth() {
               onSubmitEditing={() => void send()}
             />
             <Btn disabled={busy} onPress={() => void send()}>
-              {busy ? "Sending…" : "Sign up"}
+              {busy ? "Please wait…" : "Sign in / Sign up"}
             </Btn>
             <TestingMode email={email} />
-            {data.testEmailSignInAvailable && (
+            {data.testingModeAvailable ? (
               <Small>
-                Designated test accounts can sign in without an email code.
+                Existing local accounts sign in without an email code.
               </Small>
+            ) : (
+              data.testEmailSignInAvailable && (
+                <Small>
+                  Designated test accounts can sign in without an email code.
+                </Small>
+              )
             )}
             {error && <ErrorText>{error}</ErrorText>}
           </>

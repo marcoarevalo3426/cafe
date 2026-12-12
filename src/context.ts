@@ -1,9 +1,16 @@
 import { createContext, useContext } from "react";
-import type { Bootstrap, CartLine, MenuItem, Order } from "./types";
+import type {
+  Bootstrap,
+  CartLine,
+  MenuItem,
+  Order,
+  PendingVoucherPurchase,
+} from "./types";
 export interface AppContextValue {
   data: Bootstrap;
   refresh: () => Promise<void>;
   nav: (page: string) => void;
+  reviewVoucherPurchase: (purchase: PendingVoucherPurchase) => void;
   scrollToTop: () => void;
   page: string;
   run: <T>(fn: () => Promise<T>, success?: string) => Promise<T | undefined>;

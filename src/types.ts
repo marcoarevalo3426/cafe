@@ -4,6 +4,7 @@ export interface User {
   email: string;
   role?: Role;
   name: string;
+  companyName?: string;
   lastOrderName?: string;
   phone: string;
   storeId?: string;
@@ -11,6 +12,8 @@ export interface User {
   announcements: boolean;
   stripeCustomer?: string;
   disabled?: boolean;
+  cardPaymentsDisabled?: boolean;
+  adminAccount?: boolean;
 }
 export interface Store {
   id: string;
@@ -31,6 +34,7 @@ export interface Variation {
 export interface MenuGroup {
   id: string;
   name: string;
+  allowMultiple?: boolean;
   variations: Variation[];
 }
 export interface MenuItem {
@@ -43,7 +47,7 @@ export interface MenuItem {
 }
 export interface CartLine {
   itemId: string;
-  selections: Record<string, string>;
+  selections: Record<string, string | string[]>;
   quantity: number;
   note: string;
 }
@@ -88,13 +92,26 @@ export interface Feedback {
   message: string;
   createdAt: number;
 }
+export interface PendingVoucherPurchase {
+  id: string;
+  storeId: string;
+  email: string;
+  quantity: number;
+  amount: number;
+  total: number;
+  currency: string;
+  expiresAt: number;
+  createdAt: number;
+}
 export interface Bootstrap {
   user: User | null;
+  appLogo?: string;
   accountRoles?: Role[];
   stores: Store[];
   menu: MenuItem[];
   orders: Order[];
   vouchers: Voucher[];
+  pendingVoucherPurchases?: PendingVoucherPurchase[];
   templates: MenuItem[];
   demo: boolean;
   testingModeAvailable?: boolean;
@@ -111,7 +128,7 @@ export interface Bootstrap {
   feedback?: Feedback[];
   users?: User[];
   logs?: { id: string; message: string; createdAt: number }[];
-  settings?: { subscriptionPrice: number };
+  settings?: { subscriptionPrice: number; defaultLogo?: string };
   builds?: { id: string; storeId: string; name: string; createdAt: number }[];
 }
 export const emailValid = (value: string) =>

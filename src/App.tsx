@@ -34,7 +34,14 @@ import {
   prepareFonts,
   preferredStoreId,
 } from "./platform";
-import type { Bootstrap, CartLine, MenuItem, Order } from "./types";
+import {
+  money,
+  type Bootstrap,
+  type CartLine,
+  type MenuItem,
+  type Order,
+  type PendingVoucherPurchase,
+} from "./types";
 import Auth from "./Auth";
 import MenuBuilder from "./MenuBuilder";
 import { Vouchers, GenerateVouchers } from "./Vouchers";
@@ -43,6 +50,9 @@ import { Profile, Settings, PaymentMethods, Feedback } from "./Account";
 import Admin from "./Admin";
 import TestingMode from "./TestingMode";
 import { APP_NAME } from "./brand";
+import { reorderCart } from "./reorder";
+import { orderAge } from "./order-age";
+import AppLogo from "./AppLogo";
 const initial: Bootstrap = {
   user: null,
   stores: [],
@@ -84,7 +94,9 @@ export default function App() {
     [cart, setCart] = useState<CartLine[]>([]),
     [storeId, setStore] = useState(""),
     [selectedItem, setSelectedItem] = useState<MenuItem | null>(null),
-    [lastOrder, setLastOrder] = useState<Order | null>(null);
+    [lastOrder, setLastOrder] = useState<Order | null>(null),
+    [selectedVoucherPurchase, setSelectedVoucherPurchase] =
+      useState<PendingVoucherPurchase | null>(null);
   const { width } = useWindowDimensions();
   const desktop = width >= 1000;
   const slide = useRef(new Animated.Value(240)).current;
@@ -116,6 +128,7 @@ export default function App() {
       setCart([]);
       setSelectedItem(null);
       setLastOrder(null);
+      setSelectedVoucherPurchase(null);
     }
     setPage((previous) => {
       if (
@@ -161,6 +174,7 @@ export default function App() {
     await setSession(null);
     setCart([]);
     setLastOrder(null);
+    setSelectedVoucherPurchase(null);
     setSelectedItem(null);
     stack.current = [];
     await refresh();
@@ -260,8 +274,32 @@ export default function App() {
     }
     setStore(id);
   }
+  function reorder(order: Order) {
+    if (!data.stores.some((store) => store.id === order.storeId)) {
+      setMessage("This cafe is no longer available for orders.");
+      return;
+    }
+    const { lines, unavailable } = reorderCart(order, data.menu);
+    if (!lines.length) {
+      setMessage(
+        "These items or their selected options are no longer available.",
+      );
+      return;
+    }
+    setStore(order.storeId);
+    setCart(lines);
+    nav("View cart");
+    if (unavailable.length)
+      setMessage(
+        `Some items or their selected options are no longer available and weren't added: ${unavailable.join(", ")}. Please review your cart.`,
+      );
+  }
   const owner = data.user?.role === "owner",
     admin = data.user?.role === "admin";
+  const headerLogo = owner
+    ? data.stores.find((store) => store.id === data.user?.storeId)?.logo ||
+      data.appLogo
+    : data.appLogo;
   const menu = owner
     ? [
         "Orders",
@@ -283,14 +321,22 @@ export default function App() {
           "Settings",
           "Submit feedback",
         ];
+  function reviewVoucherPurchase(purchase: PendingVoucherPurchase) {
+    setSelectedVoucherPurchase(purchase);
+    nav("Review voucher order");
+  }
   const title =
-    page === "Menu item"
-      ? (selectedItem?.subcategory ?? "Menu")
-      : page === "Cafe menu"
-        ? "Menu"
-        : page === "Send feedback" || page === "Submit feedback"
-          ? "Send your feedback"
-          : page;
+    page === "Generate vouchers" && data.user?.role === "customer"
+      ? "Buy Vouchers"
+      : page === "Review voucher order"
+        ? "Generate vouchers"
+        : page === "Menu item"
+          ? (selectedItem?.subcategory ?? "Menu")
+          : page === "Cafe menu"
+            ? "Menu"
+            : page === "Send feedback" || page === "Submit feedback"
+              ? "Send your feedback"
+              : page;
   const isAuth =
     page === "Sign up" ||
     page === "Choose account" ||
@@ -378,6 +424,8 @@ export default function App() {
           history={page === "Order history"}
           data={data}
           owner={owner}
+          reorder={reorder}
+          reviewVoucherPurchase={reviewVoucherPurchase}
           complete={(id) =>
             void run(async () => {
               await api("/orders/complete", { id });
@@ -395,6 +443,19 @@ export default function App() {
       break;
     case "Generate vouchers":
       content = <GenerateVouchers />;
+      break;
+    case "Review voucher order":
+      content =
+        selectedVoucherPurchase &&
+        (admin ||
+          (owner && selectedVoucherPurchase.storeId === data.user?.storeId)) ? (
+          <GenerateVouchers
+            key={selectedVoucherPurchase.id}
+            purchase={selectedVoucherPurchase}
+          />
+        ) : (
+          <Empty>Select a voucher order to review.</Empty>
+        );
       break;
     case "Profile":
       content = <Profile />;
@@ -436,6 +497,7 @@ export default function App() {
         data,
         refresh,
         nav,
+        reviewVoucherPurchase,
         scrollToTop,
         page,
         run,
@@ -558,6 +620,26 @@ export default function App() {
                     style={{ position: "absolute", bottom: 0, left: 0 }}
                   />
                 )}
+                {!!data.user && !!headerLogo && (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: "absolute",
+                      bottom: 54,
+                      left: 90,
+                      right: 90,
+                      height: 30,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <AppLogo
+                      uri={headerLogo}
+                      label={owner ? "Cafe logo" : "App logo"}
+                      maxWidth={width - 180}
+                    />
+                  </View>
+                )}
                 <Heading
                   accessibilityRole="header"
                   style={{
@@ -654,10 +736,10 @@ export default function App() {
         </Modal>
         <Dialog
           visible={!!message}
-          title={APP_NAME}
+          title={message === "Menu updated." ? message : APP_NAME}
           onClose={() => setMessage("")}
         >
-          <Copy>{message}</Copy>
+          {message !== "Menu updated." && <Copy>{message}</Copy>}
           <Btn onPress={() => setMessage("")}>OK</Btn>
         </Dialog>
         {busy && (
@@ -703,12 +785,23 @@ function Orders({
   data,
   owner,
   complete,
+  reorder,
+  reviewVoucherPurchase,
 }: {
   history: boolean;
   data: Bootstrap;
   owner: boolean;
   complete: (id: string) => void;
+  reorder: (order: Order) => void;
+  reviewVoucherPurchase: (purchase: PendingVoucherPurchase) => void;
 }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!owner || history) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [owner, history]);
   const orders = data.orders.filter((o) =>
     owner
       ? history
@@ -718,56 +811,170 @@ function Orders({
         : o.status === "incoming"
       : true,
   );
+  const rows = [
+    ...orders.map((order) => ({
+      kind: "order" as const,
+      order,
+      createdAt: order.createdAt,
+    })),
+    ...(owner && !history
+      ? (data.pendingVoucherPurchases ?? [])
+          .filter((purchase) => purchase.storeId === data.user?.storeId)
+          .map((purchase) => ({
+            kind: "voucher" as const,
+            purchase,
+            createdAt: purchase.createdAt,
+          }))
+      : []),
+  ].sort((a, b) =>
+    a.kind === b.kind
+      ? b.createdAt - a.createdAt
+      : a.kind === "voucher"
+        ? 1
+        : -1,
+  );
   return (
     <Section style={{ gap: 30 }}>
-      {!orders.length && (
+      {!rows.length && (
         <Empty>
           {history ? "No orders in your history yet." : "No orders yet"}
         </Empty>
       )}
-      {orders.map((o, i) => (
-        <Pressable
-          accessibilityRole={owner && !history ? "button" : undefined}
-          accessibilityLabel={
-            owner && !history ? `Complete order for ${o.customer}` : undefined
-          }
-          disabled={!owner || history}
-          key={o.id}
-          onPress={() => complete(o.id)}
-          style={{
-            padding: 24,
-            gap: 10,
-            minHeight: 100,
-            justifyContent: "center",
-            backgroundColor: "#fff",
-            borderRadius: 10,
-            borderWidth: history || i === 0 ? 2 : 0,
-            borderColor: history ? "#b3b3b3" : "#000",
-          }}
-        >
-          {o.lines.map((l, j) => (
-            <Copy key={j} style={{ textAlign: "center" }}>
-              {l.quantity} x {l.name}
-              {l.description ? ", " + l.description : ""}
-              {l.note ? `\nNote: ${l.note}` : ""}
-            </Copy>
-          ))}
-          <Copy style={{ fontWeight: "700", textAlign: "center" }}>
-            {o.customer.includes("@")
-              ? o.customer
-              : o.customer
-                  .split(" ")
-                  .map((n, j) => (j === 0 ? n : n[0] + "."))
-                  .join(" ")}
-          </Copy>
-          {!owner && (
-            <Small style={{ textAlign: "center" }}>
-              {o.status === "done" ? "Ready to collect" : "Preparing"} · #
-              {o.id.slice(0, 8)}
-            </Small>
-          )}
-        </Pressable>
-      ))}
+      {rows.map((row, i) => {
+        if (row.kind === "voucher")
+          return (
+            <Pressable
+              key={row.purchase.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Review voucher order for ${row.purchase.email}`}
+              onPress={() => reviewVoucherPurchase(row.purchase)}
+              style={{
+                padding: 24,
+                minHeight: 100,
+                borderWidth: 2,
+                borderColor: "#000",
+                borderRadius: 10,
+                backgroundColor: "#fff",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 16,
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
+                <Copy style={{ textAlign: "center", fontWeight: "700" }}>
+                  Voucher order
+                </Copy>
+                <Copy style={{ textAlign: "center" }}>
+                  {row.purchase.quantity} x vouchers worth{" "}
+                  {money(row.purchase.amount, row.purchase.currency)} each
+                </Copy>
+                <Copy style={{ textAlign: "center" }}>
+                  {row.purchase.email}
+                </Copy>
+                <Small style={{ textAlign: "center" }}>
+                  Awaiting cash payment ·{" "}
+                  {money(row.purchase.total, row.purchase.currency)}
+                </Small>
+              </View>
+              <Copy
+                style={{
+                  fontSize: 30,
+                  lineHeight: 36,
+                  fontWeight: "700",
+                  opacity: 0.3,
+                  textAlign: "right",
+                  flexShrink: 0,
+                }}
+              >
+                {orderAge(row.createdAt, now)}
+              </Copy>
+            </Pressable>
+          );
+        const o = row.order;
+        return (
+          <View
+            key={o.id}
+            style={{
+              padding: 24,
+              gap: 10,
+              minHeight: 100,
+              justifyContent: "center",
+              backgroundColor: "#fff",
+              borderRadius: 10,
+              borderWidth: owner || history || i === 0 ? 2 : 0,
+              borderColor: history ? "#b3b3b3" : "#000",
+            }}
+          >
+            <Pressable
+              accessibilityRole={owner && !history ? "button" : undefined}
+              accessibilityLabel={
+                owner && !history
+                  ? `Complete order for ${o.customer}`
+                  : undefined
+              }
+              disabled={!owner || history}
+              onPress={() => complete(o.id)}
+              style={{
+                flexDirection: owner && !history ? "row" : "column",
+                alignItems: owner && !history ? "center" : "stretch",
+                gap: 16,
+              }}
+            >
+              <View
+                style={{
+                  flex: owner && !history ? 1 : undefined,
+                  minWidth: 0,
+                  gap: 10,
+                }}
+              >
+                {o.lines.map((l, j) => (
+                  <Copy key={j} style={{ textAlign: "center" }}>
+                    {l.quantity} x {l.name}
+                    {l.description ? ", " + l.description : ""}
+                    {l.note ? `\nNote: ${l.note}` : ""}
+                  </Copy>
+                ))}
+                <Copy style={{ fontWeight: "700", textAlign: "center" }}>
+                  {o.customer.includes("@")
+                    ? o.customer
+                    : o.customer
+                        .split(" ")
+                        .map((n, j) => (j === 0 ? n : n[0] + "."))
+                        .join(" ")}
+                </Copy>
+                {!owner && (
+                  <Small style={{ textAlign: "center" }}>
+                    {new Date(o.createdAt).toLocaleString("en-AU", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </Small>
+                )}
+              </View>
+              {owner && !history && (
+                <Copy
+                  style={{
+                    fontSize: 30,
+                    lineHeight: 36,
+                    fontWeight: "700",
+                    opacity: 0.3,
+                    textAlign: "right",
+                    flexShrink: 0,
+                  }}
+                >
+                  {orderAge(o.createdAt, now)}
+                </Copy>
+              )}
+            </Pressable>
+            {!owner && history && (
+              <Btn onPress={() => reorder(o)}>Order again</Btn>
+            )}
+          </View>
+        );
+      })}
     </Section>
   );
 }

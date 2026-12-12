@@ -19,6 +19,7 @@ import { isLocalTestingRequest } from "./local-testing";
 import { emailConfiguration } from "./email";
 import { testEmailSignInEnabled } from "./test-email-sign-in";
 import { normalizeBasePath } from "../src/paths";
+import { isAdminAccount } from "../src/allowed-accounts";
 import type { User, Store, Voucher } from "../src/types";
 export function createApp(
   d: Domain,
@@ -199,6 +200,13 @@ export function createApp(
     respondSession(req, res, result);
   });
   app.post("/api/auth/request", loginLimit, async (req, res) => {
+    if (testingAvailable(req)) {
+      const existing = await d.localExistingSignIn(req.body.email);
+      if (existing) {
+        respondSession(req, res, existing);
+        return;
+      }
+    }
     if (testEmailSignInEnabled() && admins.has(email(req.body.email))) {
       respondSession(req, res, await d.signInForTesting(req.body.email));
       return;
@@ -262,6 +270,14 @@ export function createApp(
         async () => await d.saveMenu(res.locals.user, req.body),
       ),
     );
+  });
+  app.post("/api/menu/group-template/rename", auth, async (req, res) => {
+    await d.renameMenuGroupTemplate(res.locals.user, req.body);
+    res.json({ ok: true });
+  });
+  app.post("/api/menu/group-template/delete", auth, async (req, res) => {
+    await d.deleteMenuGroupTemplate(res.locals.user, req.body);
+    res.json({ ok: true });
   });
   app.post("/api/menu/delete", auth, async (req, res) => {
     await d.db.atomic(
@@ -347,6 +363,20 @@ export function createApp(
     );
     res.json({ ok: true });
   });
+  app.post("/api/vouchers/assign", auth, async (req, res) => {
+    res.json(await d.assignVoucher(res.locals.user, req.body));
+  });
+  app.post("/api/vouchers/confirm-cash", auth, async (req, res) => {
+    assert(
+      req.body.cashReceived === true,
+      "Confirm that cash payment has been received.",
+    );
+    const result = await d.confirmVoucherCashPayment(
+      res.locals.user,
+      text(req.body.id),
+    );
+    res.json({ result });
+  });
   app.post("/api/vouchers/share", auth, async (req, res) => {
     await d.db.atomic(async () => await d.share(res.locals.user, req.body));
     res.json({ ok: true });
@@ -388,6 +418,13 @@ export function createApp(
             (c) => c.userId === user.id && c.key === key,
           );
           if (existing) return existing;
+          const customerCash = user.role === "customer" && payment === "cash";
+          if (customerCash)
+            assert(
+              req.body.cashAcknowledged === true,
+              "Confirm that you will pay cash in store.",
+              403,
+            );
           const draft = await d.generateDraft(user, {
             ...req.body,
             useVouchers: payment === "voucher",
@@ -396,7 +433,10 @@ export function createApp(
             user,
             "vouchers",
             draft.store,
-            draft.payload,
+            {
+              ...draft.payload,
+              ...(customerCash ? { cashPending: true } : {}),
+            },
             draft.total,
             key,
           );
@@ -406,6 +446,8 @@ export function createApp(
       if (c.status === "fulfilled")
         return res.json({ result: c.result, checkoutId: c.id });
       assert(c.status === "pending", "This checkout has expired.", 409);
+      if (c.type === "vouchers" && c.payload.cashPending === true)
+        return res.json({ pendingCash: true, checkoutId: c.id });
       if (c.amount === 0 || payment === "cash") {
         try {
           assert(
@@ -430,6 +472,7 @@ export function createApp(
         }
       }
       try {
+        await d.requireCardPayments(user);
         assert(
           stripe,
           "Card payments have not been configured. Choose vouchers or contact the cafe.",
@@ -476,8 +519,9 @@ export function createApp(
     res.json({ ok: true });
   });
   app.post("/api/cards/setup", auth, async (_req, res) => {
-    assert(stripe, "Card payments have not been configured.", 503);
     const user: User = res.locals.user;
+    await d.requireCardPayments(user);
+    assert(stripe, "Card payments have not been configured.", 503);
     const customerId = await customer(d, user);
     const s = await stripe.checkout.sessions.create({
       mode: "setup",
@@ -507,9 +551,35 @@ export function createApp(
       switch (b.action) {
         case "settings":
           return await d.db.put("settings", {
+            ...(await d.db.get<{ id: string; defaultLogo?: string }>(
+              "settings",
+              "global",
+            )),
             id: "global",
             subscriptionPrice: integer(b.price, 0, 1000000),
           });
+        case "branding": {
+          assert(
+            typeof b.logo === "string" &&
+              (!b.logo ||
+                (b.logo.length < 180000 &&
+                  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
+                    b.logo,
+                  ))),
+            "Upload a PNG, JPEG, or WebP logo smaller than 130 KB.",
+          );
+          const current = await d.db.get<{
+            id: string;
+            subscriptionPrice: number;
+          }>("settings", "global");
+          await d.db.put("settings", {
+            subscriptionPrice: 2900,
+            ...current,
+            id: "global",
+            defaultLogo: b.logo,
+          });
+          return { ok: true };
+        }
         case "announcement": {
           const message = text(b.message, 1000);
           for (const u of (await d.db.list<User>("users")).filter(
@@ -522,9 +592,18 @@ export function createApp(
         }
         case "user": {
           const address = email(b.email);
-          let u = (await d.db.list<User>("users")).find(
-            (x) => x.email === address,
+          assert(
+            b.cardPaymentsDisabled === undefined ||
+              typeof b.cardPaymentsDisabled === "boolean",
+            "Invalid card payment setting.",
           );
+          let u =
+            b.id !== undefined
+              ? await d.db.get<User>("users", text(b.id))
+              : (await d.db.list<User>("users")).find(
+                  (x) => x.email === address,
+                );
+          assert(b.id === undefined || u, "Account not found.", 404);
           assert(
             !b.role || ["owner", "customer"].includes(b.role),
             "Invalid role.",
@@ -540,12 +619,14 @@ export function createApp(
             });
             await d.setRole(u, b.role ?? "customer");
           } else {
+            if (u.email !== address)
+              u = await d.adminChangeEmail(user, u.id, address);
             assert(
-              (u.role !== "admin" && !admins.has(u.email)) || !b.disabled,
+              (u.role !== "admin" && !isAdminAccount(u)) || !b.disabled,
               "Cannot disable an administrator.",
             );
             if (b.role && u.role !== b.role) {
-              assert(!admins.has(address), "Administrator role is fixed.");
+              assert(!isAdminAccount(u), "Administrator role is fixed.");
               assert(
                 !u.role || u.role === "customer",
                 "Only customer accounts can be reassigned.",
@@ -554,11 +635,22 @@ export function createApp(
               await d.setRole(u, b.role);
             }
           }
+          const saved = (await d.db.get<User>("users", u.id))!;
+          assert(
+            saved.role === "customer" || b.cardPaymentsDisabled !== true,
+            "Payment restrictions apply only to customer accounts.",
+          );
           const updated = {
-            ...(await d.db.get<User>("users", u.id))!,
+            ...saved,
             name: typeof b.name === "string" ? b.name.slice(0, 120) : u.name,
             phone: typeof b.phone === "string" ? b.phone.slice(0, 40) : u.phone,
             disabled: !!b.disabled,
+            cardPaymentsDisabled:
+              saved.role === "customer"
+                ? (b.cardPaymentsDisabled ??
+                  saved.cardPaymentsDisabled ??
+                  false)
+                : false,
           };
           await d.db.put("users", updated);
           return { ok: true };
@@ -566,7 +658,7 @@ export function createApp(
         case "delete-user": {
           const target = await d.db.get<User>("users", text(b.id));
           assert(
-            target && target.role !== "admin" && !admins.has(target.email),
+            target && target.role !== "admin" && !isAdminAccount(target),
             "Account cannot be deleted.",
           );
           const storeIds = (await d.db.list<Store>("stores"))

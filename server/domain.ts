@@ -8,8 +8,19 @@ import {
 import type { Storage, Otp, Session } from "./storage";
 import { verificationEmail } from "./verification-email";
 import { testEmailSignInEnabled } from "./test-email-sign-in";
-import { adminEmails } from "../src/allowed-accounts";
+import { adminEmails, isAdminAccount } from "../src/allowed-accounts";
 import { isOrderName } from "../src/order-name";
+import { variationIds } from "../src/menu-selections";
+import { customerCompanyProfile } from "./customer-profile";
+import prebuiltMenuData from "./prebuilt-menu-data.json";
+import {
+  prebuiltMenuCategories,
+  type PrebuiltMenuCategory,
+} from "../src/prebuilt-menu-categories";
+import {
+  cardPaymentsAllowed,
+  cardPaymentsDisabledMessage,
+} from "../src/payment-policy";
 import {
   emailValid,
   type User,
@@ -89,31 +100,12 @@ export interface Checkout {
   result?: any;
   key: string;
 }
-const templateNames: Record<string, string[]> = {
-  Coffee: [
-    "Latte",
-    "Cappuccino",
-    "Flat White",
-    "Long Black",
-    "Ristretto",
-    "Piccolo",
-    "Espresso",
-    "Short Macchiato",
-    "Long Macchiato",
-    "Babycino",
-    "Magic",
-    "Mocha",
-    "Hot Chocolate",
-    "Chai Latte",
-    "Affogato",
-  ],
-  Tea: ["English Breakfast", "Earl Grey", "Green Tea", "Peppermint"],
-  "Cold drinks": ["Iced Latte", "Iced Chocolate", "Orange Juice"],
-  Food: ["Avocado Toast", "Ham and Cheese Toastie"],
-  Pies: ["Beef Pie", "Vegetable Pie"],
-  Sweets: ["Croissant", "Chocolate Brownie", "Banana Bread"],
-  "Kids menu": ["Babycino", "Kids Toastie"],
-};
+const templateNames: Record<string, string[]> = Object.fromEntries(
+  prebuiltMenuCategories.map((category) => [
+    category,
+    prebuiltMenuData[category].map((item) => item.subcategory),
+  ]),
+);
 export class Domain {
   constructor(
     public db: Storage,
@@ -201,6 +193,26 @@ export class Domain {
     );
     return this.signIn(address, false, true);
   }
+  async localExistingSignIn(raw: unknown) {
+    assert(this.demo, "Local sign-in is unavailable.", 404);
+    const address = email(raw);
+    return this.db.atomic(async () => {
+      const user = (await this.db.list<User>("users")).find(
+        (account) => account.email === address,
+      );
+      if (!user) return null;
+      const session = await this.createSession(user, true);
+      if (isAdminAccount(user) && user.role) {
+        const selected = await this.chooseAccount(
+          user,
+          user.role,
+          session.token,
+        );
+        return { ...session, user: selected };
+      }
+      return session;
+    });
+  }
   private async signIn(
     address: string,
     testEmailSignIn = false,
@@ -254,7 +266,7 @@ export class Domain {
   ) {
     assert(!user.disabled, "This account has been disabled.", 403);
     const token = (testing ? "testing_" : "") + randomBytes(32).toString("hex");
-    const chooseAccount = admins.has(user.email);
+    const chooseAccount = isAdminAccount(user);
     await this.db.put("sessions", {
       id: digest(token),
       userId: user.id,
@@ -317,7 +329,7 @@ export class Domain {
         409,
       );
       assert(
-        (!admins.has(user.email) && user.role !== "admin") ||
+        (!isAdminAccount(user) && user.role !== "admin") ||
           admins.has(pending.email),
         "Administrators must use an allowed email address.",
       );
@@ -348,7 +360,7 @@ export class Domain {
         ? await this.db.get<User>("users", session.userId)
         : null;
     if (!user || user.disabled) return null;
-    if (admins.has(user.email)) {
+    if (isAdminAccount(user)) {
       const role = session?.activeRole;
       return {
         ...user,
@@ -409,7 +421,7 @@ export class Domain {
         "Please sign in to continue.",
         401,
       );
-      if (!admins.has(stored.email)) return this.setRole(stored, raw);
+      if (!isAdminAccount(stored)) return this.setRole(stored, raw);
       assert(
         ["owner", "customer", "admin"].includes(String(raw)),
         "Select a valid account.",
@@ -448,7 +460,7 @@ export class Domain {
     assert(
       user.role &&
         roles.includes(user.role) &&
-        (user.role !== "admin" || admins.has(user.email)),
+        (user.role !== "admin" || isAdminAccount(user)),
       "You do not have access to this action.",
       403,
     );
@@ -472,7 +484,9 @@ export class Domain {
         if (
           c.status === "pending" &&
           !c.stripeId &&
-          c.createdAt < now - 25 * 3600000
+          (c.payload?.cashPending === true
+            ? c.payload.expiresAt <= now
+            : c.createdAt < now - 25 * 3600000)
         )
           await this.cancelCheckout(c.id);
       for (const v of await this.db.list<Voucher>("vouchers"))
@@ -498,7 +512,10 @@ export class Domain {
   }
   async addTemplate(user: User, name: string) {
     const store = await this.ownedStore(user);
-    assert(templateNames[name], "Unknown template.");
+    assert(
+      prebuiltMenuCategories.includes(name as PrebuiltMenuCategory),
+      "Unknown template.",
+    );
     assert(
       !(await this.db.list<MenuItem>("menu")).some(
         (x) => x.storeId === store.id && x.category === name,
@@ -506,23 +523,20 @@ export class Domain {
       "Template already added.",
       409,
     );
-    for (const subcategory of templateNames[name])
+    for (const source of prebuiltMenuData[name as PrebuiltMenuCategory])
       await this.db.put("menu", {
         id: id(),
         storeId: store.id,
         category: name,
-        subcategory,
-        groups: [
-          {
+        subcategory: source.subcategory,
+        groups: source.groups.map((group) => ({
+          ...group,
+          id: id(),
+          variations: group.variations.map((variation) => ({
+            ...variation,
             id: id(),
-            name: "Size",
-            variations: [
-              { id: id(), name: "Reg", amount: 520 },
-              { id: id(), name: "Large", amount: 620 },
-              { id: id(), name: "X Large", amount: 650 },
-            ],
-          },
-        ],
+          })),
+        })),
       } as MenuItem);
   }
   async saveMenu(user: User, body: any) {
@@ -545,9 +559,14 @@ export class Domain {
           g.variations.length <= 30,
         "An item must have 1 to 30 variations.",
       );
+      assert(
+        g.allowMultiple === undefined || typeof g.allowMultiple === "boolean",
+        "The multiple selections setting must be on or off.",
+      );
       return {
         id: typeof g.id === "string" ? g.id : id(),
         name: text(g.name, 80),
+        allowMultiple: g.allowMultiple === true,
         variations: g.variations.map((v: any) => ({
           id: typeof v.id === "string" ? v.id : id(),
           name: text(v.name, 80),
@@ -555,6 +574,18 @@ export class Domain {
         })),
       };
     });
+    const templateGroupIds = body.templateGroupIds ?? [];
+    assert(
+      Array.isArray(templateGroupIds) &&
+        templateGroupIds.length <= groups.length &&
+        new Set(templateGroupIds).size === templateGroupIds.length &&
+        templateGroupIds.every(
+          (groupId) =>
+            typeof groupId === "string" &&
+            groups.some((group: { id: string }) => group.id === groupId),
+        ),
+      "Select valid item groups to save as templates.",
+    );
     if (!body.id)
       assert(
         !(await this.db.list<MenuItem>("menu")).some(
@@ -573,9 +604,64 @@ export class Domain {
       subcategory: text(body.subcategory, 80),
       groups,
     } as MenuItem);
-    if (body.template)
-      await this.db.put("templates", { ...saved, id: id(), template: true });
+    const templateGroups = body.template
+      ? groups
+      : groups.filter((group: { id: string }) =>
+          templateGroupIds.includes(group.id),
+        );
+    if (templateGroups.length)
+      await this.db.put("templates", {
+        ...saved,
+        id: id(),
+        template: true,
+        groups: templateGroups,
+      });
     return saved;
+  }
+  async renameMenuGroupTemplate(user: User, body: any) {
+    this.require(user, ["owner", "admin"]);
+    return this.db.atomic(async () => {
+      const template = await this.db.get<MenuItem>(
+        "templates",
+        text(body.templateId),
+      );
+      assert(template, "Item group template not found.", 404);
+      await this.ownedStore(user, template.storeId);
+      const groupId = text(body.groupId);
+      assert(
+        template.groups.some((group) => group.id === groupId),
+        "Item group template not found.",
+        404,
+      );
+      const name = text(body.name, 80);
+      return this.db.put("templates", {
+        ...template,
+        groups: template.groups.map((group) =>
+          group.id === groupId ? { ...group, name } : group,
+        ),
+      });
+    });
+  }
+  async deleteMenuGroupTemplate(user: User, body: any) {
+    this.require(user, ["owner", "admin"]);
+    return this.db.atomic(async () => {
+      const template = await this.db.get<MenuItem>(
+        "templates",
+        text(body.templateId),
+      );
+      assert(template, "Item group template not found.", 404);
+      await this.ownedStore(user, template.storeId);
+      const groupId = text(body.groupId);
+      assert(
+        template.groups.some((group) => group.id === groupId),
+        "Item group template not found.",
+        404,
+      );
+      const groups = template.groups.filter((group) => group.id !== groupId);
+      if (groups.length)
+        await this.db.put("templates", { ...template, groups });
+      else await this.db.delete("templates", template.id);
+    });
   }
   async deleteMenu(user: User, body: any) {
     const store = await this.ownedStore(user);
@@ -633,8 +719,14 @@ export class Domain {
     });
   }
   async generateDraft(user: User, body: any) {
-    this.require(user, ["owner", "admin"]);
-    const store = await this.ownedStore(user, body.storeId);
+    this.require(user, ["owner", "admin", "customer"]);
+    const account = await this.db.get<User>("users", user.id);
+    assert(account && !account.disabled, "Account unavailable.", 403);
+    const store =
+      user.role === "customer"
+        ? await this.db.get<Store>("stores", text(body.storeId))
+        : await this.ownedStore(user, body.storeId);
+    assert(store, "Cafe not found.", 404);
     const quantity = integer(body.quantity, 1, 100),
       amount = integer(body.amount, 1000, 1000000),
       month = integer(body.month, 1, 12),
@@ -645,10 +737,14 @@ export class Domain {
       );
     const expiresAt = Date.UTC(year, month, 1);
     assert(expiresAt > Date.now(), "Voucher validity must be in the future.");
-    const payload = { quantity, amount, expiresAt, assignedEmail: user.email };
+    const payload = {
+      quantity,
+      amount,
+      expiresAt,
+      assignedEmail: account.email,
+    };
     const total = quantity * amount;
     if (body.useVouchers === true) {
-      this.require(user, ["owner", "admin"]);
       const voucher = await this.voucherByCode(body.voucherCode, store.id);
       const voucherAmount = Math.min(total, voucher.balance);
       return {
@@ -677,6 +773,14 @@ export class Domain {
       this.newCheckoutAtomic(user, type, store, payload, amount, key),
     );
   }
+  async requireCardPayments(user: User) {
+    const stored = await this.db.get<User>("users", user.id);
+    assert(
+      cardPaymentsAllowed(stored ?? user),
+      cardPaymentsDisabledMessage,
+      403,
+    );
+  }
   private async newCheckoutAtomic(
     user: User,
     type: Checkout["type"],
@@ -692,6 +796,8 @@ export class Domain {
       assert(existing.type === type, "Request key already used.");
       return existing;
     }
+    if (amount > 0 && !(type === "vouchers" && payload.cashPending === true))
+      await this.requireCardPayments(user);
     const checkout = await this.db.put("checkouts", {
       id: id(),
       userId: user.id,
@@ -727,6 +833,12 @@ export class Domain {
     assert(c, "Checkout not found.", 404);
     if (c.status === "fulfilled") return c.result;
     assert(c.status === "pending", "Checkout has expired.");
+    assert(
+      c.payload.cashPending !== true ||
+        (payment === "cash in store" && !!c.payload.cashConfirmedBy),
+      "The cafe must confirm cash payment before vouchers are issued.",
+      403,
+    );
     const user = await this.db.get<User>("users", c.userId);
     assert(user && !user.disabled, "Account unavailable.", 403);
     let result: any;
@@ -815,6 +927,34 @@ export class Domain {
     await this.db.put("checkouts", { ...c, status: "fulfilled", result });
     return result;
   }
+  async confirmVoucherCashPayment(user: User, checkoutId: string) {
+    return this.db.atomic(async () => {
+      this.require(user, ["owner", "admin"]);
+      const checkout = await this.db.get<Checkout>("checkouts", checkoutId);
+      assert(
+        checkout?.type === "vouchers" && checkout.payload?.cashPending === true,
+        "Cash purchase not found.",
+        404,
+      );
+      await this.ownedStore(user, checkout.storeId);
+      if (checkout.status === "fulfilled") return checkout.result;
+      assert(
+        checkout.status === "pending" &&
+          checkout.payload.expiresAt > Date.now(),
+        "This cash purchase is cancelled or expired.",
+        409,
+      );
+      await this.db.put("checkouts", {
+        ...checkout,
+        payload: {
+          ...checkout.payload,
+          cashConfirmedBy: user.id,
+          cashConfirmedAt: Date.now(),
+        },
+      });
+      return this.fulfill(checkout.id, "cash in store");
+    });
+  }
   async cancelCheckout(checkoutId: string) {
     const c = await this.db.get<Checkout>("checkouts", checkoutId);
     if (!c || c.status !== "pending") return;
@@ -842,7 +982,7 @@ export class Domain {
     if (existing) return existing;
     assert(
       isOrderName(body.orderName),
-      "Enter a name using letters only (maximum 20 characters).",
+      "Enter a name using letters and spaces (maximum 20 characters).",
     );
     const store = await this.db.get<Store>("stores", body.storeId);
     assert(store, "Cafe not found.", 404);
@@ -861,15 +1001,43 @@ export class Domain {
         );
         let unitAmount = 0;
         const description: string[] = [];
+        const selections: CartLine["selections"] = {};
         for (const g of item.groups) {
-          const v = g.variations.find((v) => v.id === line.selections?.[g.id]);
-          assert(v, "Select a variation for each item.");
-          unitAmount += v.amount;
-          description.push(v.name);
+          const selection = line.selections?.[g.id];
+          assert(
+            typeof selection === "string" ||
+              (Array.isArray(selection) &&
+                selection.every((id) => typeof id === "string")),
+            "Select at least one valid variation for each item.",
+          );
+          const ids = variationIds(selection);
+          assert(
+            ids.length > 0,
+            "Select at least one variation for each item.",
+          );
+          assert(
+            g.allowMultiple === true || ids.length === 1,
+            `Select only one variation for ${g.name}.`,
+          );
+          assert(
+            ids.length <= g.variations.length &&
+              new Set(ids).size === ids.length &&
+              ids.every((id) =>
+                g.variations.some((variation) => variation.id === id),
+              ),
+            "One or more selected variations are invalid. Please review your item.",
+          );
+          for (const v of g.variations.filter((variation) =>
+            ids.includes(variation.id),
+          )) {
+            unitAmount += v.amount;
+            description.push(v.name);
+          }
+          selections[g.id] = Array.isArray(selection) ? [...ids] : selection;
         }
         return {
           itemId: item.id,
-          selections: line.selections,
+          selections,
           quantity: integer(line.quantity, 1, 99),
           note: typeof line.note === "string" ? line.note.slice(0, 500) : "",
           name: item.subcategory,
@@ -972,6 +1140,37 @@ export class Domain {
     }
     for (const value of ids) await this.db.delete("vouchers", String(value));
   }
+  async assignVoucher(user: User, body: any) {
+    return this.db.atomic(async () => {
+      this.require(user, ["owner", "admin"]);
+      const voucher = await this.db.get<Voucher>("vouchers", text(body.id));
+      assert(voucher, "Voucher not found.", 404);
+      await this.ownedStore(user, voucher.storeId);
+      assert(
+        !voucher.reservedBy &&
+          voucher.expiresAt > Date.now() &&
+          voucher.balance > 0,
+        "This voucher is expired, empty or being used in a checkout.",
+        409,
+      );
+      const address = email(body.email);
+      const account = (await this.db.list<User>("users")).find(
+        (account) => account.email.trim().toLowerCase() === address,
+      );
+      if (!account)
+        await this.db.put<User>("users", {
+          id: id(),
+          email: address,
+          role: "customer",
+          name: "",
+          phone: "",
+          orderNotifications: true,
+          announcements: true,
+        });
+      await this.db.put("vouchers", { ...voucher, email: address });
+      return { id: voucher.id, email: address };
+    });
+  }
   async share(user: User, body: any) {
     this.require(user, ["customer", "owner", "admin"]);
     const v = await this.db.get<Voucher>("vouchers", text(body.id));
@@ -989,6 +1188,50 @@ export class Domain {
       "A voucher has been shared with you",
       `Sign in with this email to use your cafe voucher ${v.code}.`,
     );
+  }
+  async adminChangeEmail(admin: User, userId: string, raw: unknown) {
+    return this.db.atomic(async () => {
+      this.require(admin, ["admin"]);
+      const target = await this.db.get<User>("users", userId);
+      assert(target, "Account not found.", 404);
+      const address = email(raw);
+      assert(
+        !(await this.db.list<User>("users")).some(
+          (account) =>
+            account.id !== target.id &&
+            account.email.trim().toLowerCase() === address,
+        ),
+        "This email already has an account.",
+        409,
+      );
+      if (address === target.email) return target;
+      assert(
+        !(await this.db.list<Checkout>("checkouts")).some(
+          (checkout) =>
+            checkout.userId === target.id && checkout.status === "pending",
+        ),
+        "Finish or cancel pending checkouts before changing this email address.",
+        409,
+      );
+      const vouchers = (await this.db.list<Voucher>("vouchers")).filter(
+        (voucher) => voucher.email === target.email,
+      );
+      assert(
+        vouchers.every((voucher) => !voucher.reservedBy),
+        "Finish or cancel pending checkouts before changing this email address.",
+        409,
+      );
+      for (const voucher of vouchers)
+        await this.db.put("vouchers", { ...voucher, email: address });
+      await this.db.delete("emailChanges", target.id);
+      await this.db.delete("otp", target.email);
+      await this.db.delete("otp", address);
+      return this.db.put<User>("users", {
+        ...target,
+        email: address,
+        ...(isAdminAccount(target) ? { adminAccount: true } : {}),
+      });
+    });
   }
   async saveProfile(user: User, body: any) {
     user.name = text(body.name, 120);
@@ -1026,11 +1269,28 @@ export class Domain {
         logo,
       });
     }
-    return await this.db.put("users", {
+    let profile: User = {
       ...(await this.db.get<User>("users", user.id))!,
       name: user.name,
       phone: user.phone,
-    });
+    };
+    if (user.role === "customer") {
+      assert(
+        body.companyName === undefined ||
+          (typeof body.companyName === "string" &&
+            body.companyName.trim().length <= 120),
+        "Company name must be 120 characters or fewer.",
+      );
+      const companyName =
+        typeof body.companyName === "string"
+          ? body.companyName.trim()
+          : (profile.companyName ?? "");
+      profile =
+        profile.role === "customer"
+          ? customerCompanyProfile(profile, companyName)
+          : { ...profile, companyName };
+    }
+    return await this.db.put("users", profile);
   }
   async bootstrap(
     user: User | null,
@@ -1053,11 +1313,14 @@ export class Domain {
       };
     const owner = user.role === "owner";
     const admin = user.role === "admin";
+    const settings = (await this.db.get<{
+      subscriptionPrice: number;
+      defaultLogo?: string;
+    }>("settings", "global")) ?? { subscriptionPrice: 2900 };
     return {
       user: { ...user, stripeCustomer: undefined },
-      accountRoles: admins.has(user.email)
-        ? ["owner", "customer", "admin"]
-        : [],
+      appLogo: settings.defaultLogo ?? "",
+      accountRoles: isAdminAccount(user) ? ["owner", "customer", "admin"] : [],
       stores,
       menu: (await this.db.list<MenuItem>("menu")).filter(
         (m) => !owner || m.storeId === user.storeId,
@@ -1078,6 +1341,29 @@ export class Domain {
             (owner && v.storeId === user.storeId) ||
             (user.role === "customer" && v.email === user.email)),
       ),
+      pendingVoucherPurchases: (await this.db.list<Checkout>("checkouts"))
+        .filter(
+          (checkout) =>
+            checkout.type === "vouchers" &&
+            checkout.status === "pending" &&
+            checkout.payload?.cashPending === true &&
+            checkout.payload.expiresAt > Date.now() &&
+            (admin ||
+              (owner && checkout.storeId === user.storeId) ||
+              checkout.userId === user.id),
+        )
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((checkout) => ({
+          id: checkout.id,
+          storeId: checkout.storeId,
+          email: checkout.payload.assignedEmail,
+          quantity: checkout.payload.quantity,
+          amount: checkout.payload.amount,
+          total: checkout.amount,
+          currency: checkout.currency.toUpperCase(),
+          expiresAt: checkout.payload.expiresAt,
+          createdAt: checkout.createdAt,
+        })),
       templates: (await this.db.list<MenuItem>("templates")).filter(
         (t) => t.storeId === user.storeId,
       ),
@@ -1092,12 +1378,7 @@ export class Domain {
             logs: (await this.db.list<any>("logs"))
               .sort((a, b) => b.createdAt - a.createdAt)
               .slice(0, 100),
-            settings: (await this.db.get<{ subscriptionPrice: number }>(
-              "settings",
-              "global",
-            )) ?? {
-              subscriptionPrice: 2900,
-            },
+            settings,
             builds: await this.db.list("builds"),
           }
         : {}),

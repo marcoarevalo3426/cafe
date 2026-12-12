@@ -68,7 +68,10 @@ export function Btn({
   onPress,
   outline = false,
   disabled = false,
+  selected,
   small = false,
+  compact = false,
+  circle = false,
   style,
   testID,
   label,
@@ -77,7 +80,10 @@ export function Btn({
   onPress: () => void;
   outline?: boolean;
   disabled?: boolean;
+  selected?: boolean;
   small?: boolean;
+  compact?: boolean;
+  circle?: boolean;
   style?: ViewStyle;
   testID?: string;
   label?: string;
@@ -89,6 +95,7 @@ export function Btn({
         testID={testID}
         accessibilityLabel={label}
         accessibilityRole="button"
+        accessibilityState={{ selected, disabled }}
         disabled={disabled}
         onPress={onPress}
         onPressIn={() =>
@@ -106,13 +113,14 @@ export function Btn({
           }).start()
         }
         style={({ pressed }) => ({
-          minHeight: 44,
-          paddingHorizontal: small ? 12 : 16,
-          paddingVertical: 12,
+          minHeight: circle ? 48 : compact ? 32 : 44,
+          width: circle ? 48 : undefined,
+          paddingHorizontal: circle ? 0 : compact ? 8 : small ? 12 : 16,
+          paddingVertical: circle ? 0 : compact ? 6 : 12,
           backgroundColor: outline ? "#fff" : "#000",
           borderColor: disabled ? "#b3b3b3" : "#2c2c2c",
           borderWidth: 1,
-          borderRadius: 8,
+          borderRadius: circle ? 24 : 8,
           alignItems: "center",
           justifyContent: "center",
           opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
@@ -122,6 +130,7 @@ export function Btn({
           style={{
             color: outline ? "#1e1e1e" : "#f5f5f5",
             textAlign: "center",
+            ...(compact ? { fontSize: 12, lineHeight: 16 } : {}),
           }}
         >
           {children}

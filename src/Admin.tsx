@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { View, ScrollView } from "react-native";
 import {
   Box,
   Row,
@@ -20,6 +20,7 @@ import { money, type User } from "./types";
 import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
 import TestingMode from "./TestingMode";
+import AppLogo from "./AppLogo";
 export default function Admin() {
   const { data, run, refresh, nav } = useApp();
   const [tab, setTab] = useState("Cafes"),
@@ -28,6 +29,7 @@ export default function Admin() {
       String((data.settings?.subscriptionPrice ?? 2900) / 100),
     ),
     [announcement, setAnnouncement] = useState(""),
+    [defaultLogo, setDefaultLogo] = useState(data.appLogo ?? ""),
     [editor, setEditor] = useState<Partial<User> | null>(null),
     [deleteUser, setDeleteUser] = useState<User | null>(null),
     [search, setSearch] = useState("");
@@ -48,6 +50,7 @@ export default function Admin() {
           "Accounts",
           "Import cafes",
           "Subscriptions",
+          "App logo",
           "Feedback",
           "Announcements",
           "App builds",
@@ -233,6 +236,58 @@ export default function Admin() {
             </Row>
           ))}
         </>
+      ) : tab === "App logo" ? (
+        <>
+          <Copy style={{ fontWeight: "700" }}>Default app logo</Copy>
+          <Small>
+            Shown above page headings for customers and admins. Owners can use
+            their cafe logo.
+          </Small>
+          {!!defaultLogo && (
+            <AppLogo
+              uri={defaultLogo}
+              label="Default app logo preview"
+              maxWidth={280}
+            />
+          )}
+          <Btn
+            outline
+            onPress={() =>
+              void run(async () => {
+                const file = await chooseFile(
+                  "image/png,image/jpeg,image/webp",
+                );
+                if (!file) return;
+                if (
+                  !file.data ||
+                  file.data.length >= 180000 ||
+                  !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
+                    file.data,
+                  )
+                )
+                  throw new Error(
+                    "Choose a PNG, JPEG or WebP image smaller than 130 KB.",
+                  );
+                setDefaultLogo(file.data);
+              })
+            }
+          >
+            Upload default logo
+          </Btn>
+          {!!defaultLogo && (
+            <Link onPress={() => setDefaultLogo("")}>Remove logo</Link>
+          )}
+          <Btn
+            onPress={() =>
+              void execute(
+                { action: "branding", logo: defaultLogo },
+                "App logo saved.",
+              )
+            }
+          >
+            Save logo
+          </Btn>
+        </>
       ) : tab === "Feedback" ? (
         <>
           {!data.feedback?.length && <Empty>No feedback yet.</Empty>}
@@ -325,57 +380,83 @@ export default function Admin() {
         title={editor?.id ? "Edit account" : "Add account"}
         onClose={() => setEditor(null)}
       >
-        <Field
-          label="Email address"
-          value={editor?.email ?? ""}
-          onChange={(email) => setEditor({ ...editor, email })}
-          autoCapitalize="none"
-          editable={!editor?.id}
-        />
-        <Field
-          label="Name"
-          value={editor?.name ?? ""}
-          onChange={(name) => setEditor({ ...editor, name })}
-        />
-        <Field
-          label="Mobile number"
-          value={editor?.phone ?? ""}
-          onChange={(phone) => setEditor({ ...editor, phone })}
-          keyboardType="phone-pad"
-        />
-        {editor?.role !== "admin" && (
-          <Select
-            label="Role"
-            value={editor?.role ?? "customer"}
-            onChange={(role) =>
-              setEditor({ ...editor, role: role as User["role"] })
-            }
-            options={["owner", "customer"].map((r) => ({
-              value: r,
-              label: r,
-            }))}
-          />
-        )}
-        <Check
-          checked={!!editor?.disabled}
-          label="Disable account"
-          onPress={() => setEditor({ ...editor, disabled: !editor?.disabled })}
-        />
-        <Btn
-          onPress={() =>
-            void run(async () => {
-              await api("/admin", {
-                ...editor,
-                role: editor?.role === "admin" ? undefined : editor?.role,
-                action: "user",
-              });
-              setEditor(null);
-              await refresh();
-            }, "Account saved.")
-          }
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ gap: 20 }}
+          keyboardShouldPersistTaps="handled"
         >
-          Save
-        </Btn>
+          <Field
+            label="Email address"
+            value={editor?.email ?? ""}
+            onChange={(email) => setEditor({ ...editor, email })}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            maxLength={254}
+          />
+          <Field
+            label="Name"
+            value={editor?.name ?? ""}
+            onChange={(name) => setEditor({ ...editor, name })}
+          />
+          <Field
+            label="Mobile number"
+            value={editor?.phone ?? ""}
+            onChange={(phone) => setEditor({ ...editor, phone })}
+            keyboardType="phone-pad"
+          />
+          {editor?.role !== "admin" && (
+            <Select
+              label="Role"
+              value={editor?.role ?? "customer"}
+              onChange={(role) =>
+                setEditor({
+                  ...editor,
+                  role: role as User["role"],
+                  cardPaymentsDisabled:
+                    role === "customer" ? editor?.cardPaymentsDisabled : false,
+                })
+              }
+              options={["owner", "customer"].map((r) => ({
+                value: r,
+                label: r,
+              }))}
+            />
+          )}
+          {(editor?.role ?? "customer") === "customer" && (
+            <Check
+              checked={!!editor?.cardPaymentsDisabled}
+              label="Disable Card / Apple Pay / Google Pay"
+              onPress={() =>
+                setEditor({
+                  ...editor,
+                  cardPaymentsDisabled: !editor?.cardPaymentsDisabled,
+                })
+              }
+            />
+          )}
+          <Check
+            checked={!!editor?.disabled}
+            label="Disable account"
+            onPress={() =>
+              setEditor({ ...editor, disabled: !editor?.disabled })
+            }
+          />
+          <Btn
+            onPress={() =>
+              void run(async () => {
+                await api("/admin", {
+                  ...editor,
+                  role: editor?.role === "admin" ? undefined : editor?.role,
+                  action: "user",
+                });
+                setEditor(null);
+                await refresh();
+              }, "Account saved.")
+            }
+          >
+            Save
+          </Btn>
+        </ScrollView>
       </Dialog>
       <Dialog
         visible={!!deleteUser}

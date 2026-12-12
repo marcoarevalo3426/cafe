@@ -19,22 +19,50 @@ import {
 } from "./ui";
 import { useApp } from "./context";
 import { api, requestKey } from "./api";
-import { money, validity, type Voucher, type VerifiedVoucher } from "./types";
-import { VoucherCodeField } from "./VoucherCodeField";
+import {
+  money,
+  validity,
+  type Voucher,
+  type PendingVoucherPurchase,
+} from "./types";
 import { openLink } from "./platform";
+import { cardPaymentsAllowed } from "./payment-policy";
 export function Vouchers() {
-  const { data, nav, run, refresh } = useApp();
+  const { data, nav, run, refresh, reviewVoucherPurchase } = useApp();
   const role = data.user?.role;
   const [selected, setSelected] = useState<string[]>([]),
     [sort, setSort] = useState<"balance" | "expiresAt">("balance"),
     [direction, setDirection] = useState(1),
     [share, setShare] = useState<Voucher | null>(null),
+    [assign, setAssign] = useState<Voucher | null>(null),
+    [assignmentEmail, setAssignmentEmail] = useState(""),
     [address, setAddress] = useState(""),
     [confirm, setConfirm] = useState(false);
   const owner = role === "owner" || role === "admin";
+  const showVoucherCode = role !== "owner";
+  const showAssign = role === "admin";
   const vouchers = [...data.vouchers].sort(
     (a, b) => (a[sort] - b[sort]) * direction,
   );
+  const columnStyle = { flex: 1, minWidth: 0 };
+  const columnCount = owner ? (showAssign ? 7 : 5) : 4;
+  const compactOwnerColumns = role === "owner";
+  const numberColumnWidth = Math.max(22, String(vouchers.length).length * 10 + 8);
+  const valueColumnWidth = vouchers.reduce(
+    (width, voucher) => Math.max(
+      width,
+      money(
+        voucher.balance,
+        data.stores.find((store) => store.id === voucher.storeId)?.currency,
+      ).length * 8 + 12,
+    ),
+    64,
+  );
+  const numberColumnStyle = compactOwnerColumns ? { width: numberColumnWidth } : columnStyle;
+  const valueColumnStyle = compactOwnerColumns ? { width: valueColumnWidth } : columnStyle;
+  const validColumnStyle = compactOwnerColumns ? { width: 60 } : columnStyle;
+  const emailColumnStyle = compactOwnerColumns ? { flex: 1, minWidth: 180 } : columnStyle;
+  const actionColumnStyle = compactOwnerColumns ? { width: 60 } : columnStyle;
   function toggle(id: string) {
     setSelected(
       selected.includes(id)
@@ -60,18 +88,87 @@ export function Vouchers() {
         </Section>
       )}
       <Line />
+      {!!data.pendingVoucherPurchases?.length && role !== "owner" && (
+        <Section>
+          <Copy style={{ fontWeight: "700" }}>Awaiting cash payment</Copy>
+          {data.pendingVoucherPurchases.map((purchase) => (
+            <Box
+              key={purchase.id}
+              style={{
+                padding: 20,
+                borderWidth: 1,
+                borderColor: "#b3b3b3",
+                borderRadius: 10,
+              }}
+            >
+              <Copy>
+                {purchase.quantity} x vouchers worth{" "}
+                {money(purchase.amount, purchase.currency)} each
+              </Copy>
+              <Copy>Total: {money(purchase.total, purchase.currency)}</Copy>
+              <Small>
+                {
+                  data.stores.find((store) => store.id === purchase.storeId)
+                    ?.name
+                }{" "}
+                · {purchase.email}
+              </Small>
+              {role === "admin" ? (
+                <Btn outline onPress={() => reviewVoucherPurchase(purchase)}>
+                  Review voucher order
+                </Btn>
+              ) : (
+                <>
+                  <Small>
+                    Pay cash in store. Your vouchers will be available after the
+                    cafe confirms payment.
+                  </Small>
+                  <Btn
+                    outline
+                    onPress={() =>
+                      void run(async () => {
+                        await api("/checkout/cancel", { id: purchase.id });
+                        await refresh();
+                      }, "Voucher purchase cancelled.")
+                    }
+                  >
+                    Cancel purchase
+                  </Btn>
+                </>
+              )}
+            </Box>
+          ))}
+        </Section>
+      )}
       <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
-        <Box style={{ flex: 1, gap: 0, minWidth: owner ? 400 : 320 }}>
+        <Box
+          style={{
+            flex: 1,
+            gap: 0,
+            minWidth: compactOwnerColumns
+              ? numberColumnWidth + valueColumnWidth + 60 + 180 + 60 + 32 + 24
+              : columnCount * (owner ? 120 : 90) + 32 + (columnCount - 1) * 6,
+          }}
+        >
           <Row style={{ paddingHorizontal: 16, minHeight: 56, gap: 6 }}>
-            <Copy style={{ width: owner ? 22 : 72, fontSize: 14 }}>
-              {owner ? "#" : "Voucher"}
-            </Copy>
-            {owner && <Copy style={{ width: 72, fontSize: 14 }}>Voucher</Copy>}
+            {owner && <Copy style={{ ...numberColumnStyle, fontSize: 14 }}>#</Copy>}
+            {showVoucherCode && (
+              <Copy style={{ ...columnStyle, fontSize: 14 }}>Voucher</Copy>
+            )}
+            {owner && (
+              <Copy style={{ ...emailColumnStyle, fontSize: 14 }}>
+                Email address
+              </Copy>
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sort vouchers by value"
               onPress={() => sortBy("balance")}
-              style={{ flex: 1, minHeight: 44, justifyContent: "center" }}
+              style={{
+                ...valueColumnStyle,
+                minHeight: 44,
+                justifyContent: "center",
+              }}
             >
               <Row style={{ gap: 2 }}>
                 <Copy style={{ fontSize: 14 }}>Value</Copy>
@@ -88,11 +185,16 @@ export function Vouchers() {
               accessibilityRole="button"
               accessibilityLabel="Sort vouchers by validity"
               onPress={() => sortBy("expiresAt")}
-              style={{ flex: 1, minHeight: 44, justifyContent: "center" }}
+              style={{ ...validColumnStyle, minHeight: 44, justifyContent: "center" }}
             >
               <Copy style={{ fontSize: 14 }}>Valid ⌄</Copy>
             </Pressable>
-            <Copy style={{ width: 52, fontSize: 14 }}>
+            {showAssign && (
+              <Copy style={{ ...columnStyle, fontSize: 14, textAlign: "center" }}>
+                Assign
+              </Copy>
+            )}
+            <Copy style={{ ...actionColumnStyle, fontSize: 14, textAlign: "center" }}>
               {owner ? "Delete" : "Share"}
             </Copy>
           </Row>
@@ -101,53 +203,78 @@ export function Vouchers() {
           {vouchers.map((v, i) => (
             <Row
               key={v.id}
-              style={{ paddingHorizontal: 16, minHeight: 58, gap: 6 }}
+              style={{
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                minHeight: 58,
+                gap: 6,
+              }}
             >
-              <Copy
-                style={{ width: owner ? 22 : 72, fontSize: owner ? 16 : 13 }}
-              >
-                {owner ? i + 1 : v.code}
-              </Copy>
               {owner && (
-                <Copy selectable style={{ width: 72, fontSize: 13 }}>
+                <Copy style={{ ...numberColumnStyle, fontSize: 16 }}>{i + 1}</Copy>
+              )}
+              {showVoucherCode && (
+                <Copy selectable style={{ ...columnStyle, fontSize: 13 }}>
                   {v.code}
                 </Copy>
               )}
-              <Copy style={{ flex: 1, fontSize: 14 }}>
+              {owner && (
+                <Copy
+                  selectable
+                  style={{ ...emailColumnStyle, fontSize: 13 }}
+                >
+                  {v.email || "Unassigned"}
+                </Copy>
+              )}
+              <Copy style={{ ...valueColumnStyle, fontSize: 14 }}>
                 {money(
                   v.balance,
                   data.stores.find((s) => s.id === v.storeId)?.currency,
                 )}
               </Copy>
-              <Copy style={{ flex: 1, fontSize: 14 }}>
+              <Copy style={{ ...validColumnStyle, fontSize: 14 }}>
                 {validity(v.expiresAt)}
               </Copy>
-              <View style={{ width: 52 }}>
+              {showAssign && (
+                <View style={{ ...columnStyle, alignItems: "center" }}>
+                  <Btn
+                    small
+                    outline
+                    style={{ width: 76 }}
+                    label={`Assign voucher ${v.code}`}
+                    disabled={!!v.reservedBy}
+                    onPress={() => {
+                      setAssign(v);
+                      setAssignmentEmail(v.email ?? "");
+                    }}
+                  >
+                    Assign
+                  </Btn>
+                </View>
+              )}
+              <View style={{ ...actionColumnStyle, alignItems: "center" }}>
                 {owner ? (
                   <Check
                     hideLabel
-                    label={`Select voucher ${v.code}`}
+                    label={`Select voucher ${showVoucherCode ? v.code : i + 1}`}
                     checked={selected.includes(v.id)}
                     disabled={!!v.reservedBy}
                     onPress={() => toggle(v.id)}
                   />
                 ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Share voucher ${v.code}`}
+                  <Btn
+                    small
+                    outline
+                    style={{ width: 76 }}
+                    label={`Share voucher ${v.code}`}
                     disabled={!!v.reservedBy}
                     onPress={() => {
                       setShare(v);
                       setAddress("");
                     }}
-                    style={{ minHeight: 44, justifyContent: "center" }}
                   >
-                    <Copy
-                      style={{ fontSize: 13, textDecorationLine: "underline" }}
-                    >
-                      Share
-                    </Copy>
-                  </Pressable>
+                    Share
+                  </Btn>
                 )}
               </View>
             </Row>
@@ -217,10 +344,50 @@ export function Vouchers() {
         </Row>
       </Dialog>
       <Dialog
+        visible={!!assign}
+        title="Assign voucher"
+        onClose={() => setAssign(null)}
+      >
+        <Copy>Voucher: {assign?.code}</Copy>
+        <Field
+          label="Email address"
+          value={assignmentEmail}
+          onChange={setAssignmentEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          placeholder="you@example.com"
+          maxLength={254}
+        />
+        <Small>
+          Assign this voucher to any email address. This replaces its current
+          assignment and keeps its remaining value and expiry date. A customer
+          account will be created if this email address is new.
+        </Small>
+        <Btn
+          onPress={() =>
+            void run(async () => {
+              await api("/vouchers/assign", {
+                id: assign?.id,
+                email: assignmentEmail,
+              });
+              setAssign(null);
+              await refresh();
+            }, "Voucher assigned successfully.")
+          }
+        >
+          Submit
+        </Btn>
+      </Dialog>
+      <Dialog
         visible={!!share}
         title="Share voucher"
         onClose={() => setShare(null)}
       >
+        <Copy>
+          Treat someone to their next cafe visit. Enter their email address to
+          transfer this voucher and its remaining balance to them. It will then
+          leave your account.
+        </Copy>
         <Field
           label="Email address"
           value={address}
@@ -229,10 +396,6 @@ export function Vouchers() {
           autoCapitalize="none"
           placeholder="you@example.com"
         />
-        <Small>
-          Sharing transfers this voucher to the email address entered and
-          removes it from your account.
-        </Small>
         <Btn
           onPress={() =>
             void run(async () => {
@@ -248,42 +411,64 @@ export function Vouchers() {
     </Box>
   );
 }
-export function GenerateVouchers() {
-  const { data, nav, run, refresh, notice } = useApp();
+export function GenerateVouchers({
+  purchase,
+}: { purchase?: PendingVoucherPurchase } = {}) {
+  const { data, nav, run, refresh, notice, storeId } = useApp();
   const owner = data.user?.role === "owner" || data.user?.role === "admin";
-  const [step, setStep] = useState(0),
-    [quantity, setQuantity] = useState("20"),
-    [amount, setAmount] = useState("10"),
-    [month, setMonth] = useState(String(new Date().getMonth() + 1)),
-    [year, setYear] = useState(String(new Date().getFullYear() + 1)),
-    [payment, setPayment] = useState<"card" | "cash" | "voucher">("card"),
+  const customer = data.user?.role === "customer";
+  const cafeChoices = customer
+    ? data.stores.filter(
+        (store) => store.name.trim().toLowerCase() === "gordon",
+      )
+    : data.stores;
+  const purchaseValidity = purchase ? new Date(purchase.expiresAt - 1) : null;
+  const currentYear = new Date().getFullYear();
+  const [step, setStep] = useState(purchase ? 1 : 0),
+    [quantity, setQuantity] = useState(String(purchase?.quantity ?? 20)),
+    [amount, setAmount] = useState(
+      String(purchase ? purchase.amount / 100 : 10),
+    ),
+    [month, setMonth] = useState(
+      String(
+        purchaseValidity
+          ? purchaseValidity.getUTCMonth() + 1
+          : new Date().getMonth() + 1,
+      ),
+    ),
+    [year, setYear] = useState(
+      String(
+        purchaseValidity ? purchaseValidity.getUTCFullYear() : currentYear + 1,
+      ),
+    ),
+    [payment, setPayment] = useState<"card" | "cash">(
+      purchase ? "cash" : "card",
+    ),
     [cashReceived, setCashReceived] = useState(false);
   const key = useRef(requestKey());
   const total = Number(quantity) * Math.round(Number(amount) * 100);
-  const [adminStore, setAdminStore] = useState(data.stores[0]?.id ?? "");
-  const [verifiedVoucher, setVerifiedVoucher] =
-    useState<VerifiedVoucher | null>(null);
+  const [adminStore, setAdminStore] = useState(
+    cafeChoices.find((store) => store.id === storeId)?.id ??
+      cafeChoices[0]?.id ??
+      "",
+  );
   const store = data.stores.find(
     (s) =>
-      s.id === (data.user?.role === "admin" ? adminStore : data.user?.storeId),
+      s.id ===
+      (purchase?.storeId ??
+        (data.user?.role === "admin" || customer
+          ? adminStore
+          : data.user?.storeId)),
   );
-  const voucherBalance =
-    verifiedVoucher &&
-    verifiedVoucher.storeId === store?.id &&
-    verifiedVoucher.expiresAt > Date.now()
-      ? verifiedVoucher.balance
-      : 0;
-  const selectedPayment =
-    payment === "voucher" && voucherBalance <= 0 ? "card" : payment;
-  const voucherAmount =
-    selectedPayment === "voucher" ? Math.min(total, voucherBalance) : 0;
-  const remaining = total - voucherAmount;
-  function choosePayment(next: "card" | "cash" | "voucher") {
+  const allowCard = cardPaymentsAllowed(data.user);
+  const selectedPayment = payment === "card" && !allowCard ? "cash" : payment;
+  function choosePayment(next: "card" | "cash") {
     if (next !== payment) setCashReceived(false);
     setPayment(next);
     key.current = requestKey();
   }
   function validate() {
+    if (!store) throw new Error("Choose a cafe.");
     if (
       !Number.isInteger(Number(quantity)) ||
       Number(quantity) < 1 ||
@@ -307,6 +492,15 @@ export function GenerateVouchers() {
   }
   async function submit() {
     await run(async () => {
+      if (purchase) {
+        await api("/vouchers/confirm-cash", { id: purchase.id, cashReceived });
+        await refresh();
+        notice(
+          "Cash payment confirmed. Vouchers added to the customer's account.",
+        );
+        nav(data.user?.role === "owner" ? "Orders" : "Vouchers");
+        return;
+      }
       validate();
       const r = await api(
         "/checkout",
@@ -318,10 +512,7 @@ export function GenerateVouchers() {
           month: Number(month),
           year: Number(year),
           payment: selectedPayment,
-          ...(selectedPayment === "voucher"
-            ? { voucherCode: verifiedVoucher?.code }
-            : {}),
-          cashReceived,
+          ...(customer ? { cashAcknowledged: cashReceived } : { cashReceived }),
         },
         { "Idempotency-Key": key.current },
       );
@@ -330,6 +521,12 @@ export function GenerateVouchers() {
         notice(
           "Complete payment, then return to the app to view your vouchers.",
         );
+      } else if (r.pendingCash) {
+        await refresh();
+        notice(
+          "Your voucher purchase is pending. Pay cash in store so the cafe can confirm payment.",
+        );
+        nav("Vouchers");
       } else {
         await refresh();
         notice(`${r.result.voucherCount} vouchers generated successfully.`);
@@ -341,12 +538,12 @@ export function GenerateVouchers() {
     <Section style={{ gap: 32 }}>
       {step === 0 ? (
         <>
-          {data.user?.role === "admin" && (
+          {(data.user?.role === "admin" || customer) && (
             <Select
               label="Cafe"
               value={adminStore}
               onChange={setAdminStore}
-              options={data.stores.map((s) => ({ value: s.id, label: s.name }))}
+              options={cafeChoices.map((s) => ({ value: s.id, label: s.name }))}
             />
           )}
           <Box style={{ marginTop: 32, alignItems: "center", gap: 24 }}>
@@ -372,22 +569,31 @@ export function GenerateVouchers() {
               />
               <Copy>each</Copy>
             </Row>
-            <Row>
-              <Copy>Validity (mm/yyyy)</Copy>
-              <Field
-                value={month}
-                onChange={setMonth}
-                keyboardType="number-pad"
-                accessibilityLabel="Validity month"
-                style={{ width: 56 }}
-              />
-              <Field
-                value={year}
-                onChange={setYear}
-                keyboardType="number-pad"
-                accessibilityLabel="Validity year"
-                style={{ width: 78 }}
-              />
+            <Row
+              style={{ width: 320, maxWidth: "100%", alignItems: "flex-start" }}
+            >
+              <View style={{ flex: 1 }}>
+                <Select
+                  label="Validity month"
+                  value={month}
+                  onChange={setMonth}
+                  options={Array.from({ length: 12 }, (_, index) => ({
+                    value: String(index + 1),
+                    label: String(index + 1),
+                  }))}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Select
+                  label="Validity year"
+                  value={year}
+                  onChange={setYear}
+                  options={Array.from({ length: 6 }, (_, index) => ({
+                    value: String(currentYear + index),
+                    label: String(currentYear + index),
+                  }))}
+                />
+              </View>
             </Row>
             <Btn
               style={{ width: 173, marginTop: 12 }}
@@ -405,7 +611,7 @@ export function GenerateVouchers() {
       ) : (
         <>
           <Box style={{ gap: 8 }}>
-            <Small>MY ORDER</Small>
+            <Small>{purchase ? "CUSTOMER ORDER" : "MY ORDER"}</Small>
             <Box
               style={{
                 borderWidth: 1,
@@ -422,34 +628,30 @@ export function GenerateVouchers() {
                 </Copy>
                 <Copy>{money(total, store?.currency)}</Copy>
               </Row>
-              <Row style={{ justifyContent: "flex-end" }}>
-                <Link onPress={() => setStep(0)}>modify</Link>
-                <Asset name="16-566-imgImage5.png" width={12} height={12} />
-              </Row>
+              <Small>
+                {store?.name} · Valid until{" "}
+                {validity(
+                  purchase?.expiresAt ??
+                    Date.UTC(Number(year), Number(month), 1),
+                )}
+              </Small>
+              {!purchase && (
+                <Row style={{ justifyContent: "flex-end" }}>
+                  <Link onPress={() => setStep(0)}>modify</Link>
+                  <Asset name="16-566-imgImage5.png" width={12} height={12} />
+                </Row>
+              )}
             </Box>
           </Box>
           <Box style={{ gap: 8 }}>
             <Small>ACCOUNT</Small>
-            <Copy>{data.user?.email}</Copy>
+            <Copy>{purchase?.email ?? data.user?.email}</Copy>
             <Small>
-              New vouchers will be added to your account. Share their codes with
-              customers so they can claim them.
+              {purchase
+                ? "Vouchers will be added to this customer's account after you confirm cash received."
+                : "New vouchers will be added to your account. You can share them with another email address."}
             </Small>
           </Box>
-          {owner && store && (
-            <VoucherCodeField
-              key={store.id}
-              storeId={store.id}
-              initialVoucher={
-                verifiedVoucher?.storeId === store.id ? verifiedVoucher : null
-              }
-              onVerified={(voucher) => {
-                setVerifiedVoucher(voucher);
-                if (voucher) choosePayment("voucher");
-                key.current = requestKey();
-              }}
-            />
-          )}
           <Box style={{ gap: 10 }}>
             <Small>PAYMENT METHOD</Small>
             <View
@@ -461,22 +663,16 @@ export function GenerateVouchers() {
                 backgroundColor: "#e8e8e8",
               }}
             >
-              <Choice
-                selected={selectedPayment === "card"}
-                onPress={() => choosePayment("card")}
-              >
-                Card / Apple Pay / Google Pay
-              </Choice>
-              {owner && (
+              {!purchase && (
                 <Choice
-                  selected={selectedPayment === "voucher"}
-                  disabled={voucherBalance <= 0}
-                  onPress={() => choosePayment("voucher")}
+                  selected={selectedPayment === "card"}
+                  disabled={!allowCard}
+                  onPress={() => choosePayment("card")}
                 >
-                  Voucher ({money(voucherBalance, store?.currency)})
+                  Card / Apple Pay / Google Pay
                 </Choice>
               )}
-              {owner && (
+              {(owner || customer) && (
                 <Choice
                   selected={selectedPayment === "cash"}
                   onPress={() => choosePayment("cash")}
@@ -489,46 +685,43 @@ export function GenerateVouchers() {
               <Check
                 checked={cashReceived}
                 onPress={() => setCashReceived(!cashReceived)}
-                label="I confirm cash payment has been received"
+                label={
+                  customer
+                    ? "I confirm I'll pay cash in store"
+                    : "I confirm cash payment has been received"
+                }
               />
-            ) : remaining > 0 ? (
+            ) : (
               <Small>
-                {voucherAmount > 0
-                  ? `Your voucher covers ${money(voucherAmount, store?.currency)}. Pay the remaining ${money(remaining, store?.currency)} by card or an eligible wallet. `
-                  : ""}
                 {data.paymentsEnabled
                   ? "Complete payment at secure checkout. Saved cards and eligible wallets will be available."
                   : "Card payments require the payment provider configuration."}
               </Small>
-            ) : (
-              <Small>Your voucher covers the full total.</Small>
             )}
           </Box>
-          {voucherAmount > 0 && (
-            <Box>
-              <Row>
-                <Copy style={{ flex: 1 }}>Voucher credit</Copy>
-                <Copy>−{money(voucherAmount, store?.currency)}</Copy>
-              </Row>
-              <Row>
-                <Copy style={{ flex: 1 }}>Total to pay</Copy>
-                <Copy>{money(remaining, store?.currency)}</Copy>
-              </Row>
+          {!purchase && !allowCard && (
+            <Small>
+              Card, Apple Pay and Google Pay are disabled for your account.
+              Choose cash in store.
+            </Small>
+          )}
+          {!purchase && (
+            <Box style={{ gap: 8 }}>
+              <Small>ADD PAYMENT METHOD</Small>
+              <Btn
+                outline
+                disabled={!allowCard}
+                onPress={() => nav("Payment method")}
+              >
+                Add or manage cards
+              </Btn>
             </Box>
           )}
-          <Box style={{ gap: 8 }}>
-            <Small>ADD PAYMENT METHOD</Small>
-            <Btn outline onPress={() => nav("Payment method")}>
-              Add or manage cards
-            </Btn>
-          </Box>
           <Btn
             style={{ width: 173, alignSelf: "flex-end" }}
             disabled={
               (selectedPayment === "cash" && !cashReceived) ||
-              (selectedPayment !== "cash" &&
-                remaining > 0 &&
-                !data.paymentsEnabled)
+              (selectedPayment === "card" && !data.paymentsEnabled)
             }
             onPress={() => void submit()}
           >
