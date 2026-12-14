@@ -11,6 +11,7 @@ export interface AppContextValue {
   data: Bootstrap;
   refresh: () => Promise<void>;
   nav: (page: string) => void;
+  goBack: () => boolean;
   reviewVoucherPurchase: (purchase: PendingVoucherPurchase) => void;
   scrollToTop: () => void;
   page: string;

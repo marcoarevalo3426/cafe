@@ -423,6 +423,13 @@ export default function App() {
         )}
         <Pressable
           accessibilityRole="button"
+          onPress={() => {}}
+          style={{ padding: 12, minHeight: 44 }}
+        >
+          <Copy style={{ color: "#f5f5f5", textAlign: "right" }}>FAQ</Copy>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
           onPress={() => (data.user ? void run(logout) : nav("Sign up"))}
           style={{
             padding: 12,
@@ -535,6 +542,7 @@ export default function App() {
         data,
         refresh,
         nav,
+        goBack: back,
         reviewVoucherPurchase,
         scrollToTop,
         page,

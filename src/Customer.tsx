@@ -14,6 +14,7 @@ import {
   Link,
   Dialog,
   ErrorText,
+  Asset,
 } from "./ui";
 import { useApp } from "./context";
 import {
@@ -344,6 +345,7 @@ export function Cart() {
     setCart,
     storeId,
     nav,
+    goBack,
     run,
     refresh,
     setLastOrder,
@@ -618,13 +620,50 @@ export function Cart() {
                 borderColor: "#d9d9d9",
               }}
             >
-              <Row>
-                <Copy style={{ flex: 1, fontWeight: "600" }}>
-                  {item?.subcategory ?? "Unavailable item"}
-                </Copy>
-                <Copy>{money(unit * line.quantity, store?.currency)}</Copy>
-              </Row>
-              <Small>{variants.map((v) => v!.name).join(", ")}</Small>
+              <Box style={{ gap: 4 }}>
+                <Row>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Modify ${item?.subcategory ?? "item"}`}
+                    accessibilityState={{ expanded: editIndex === index }}
+                    disabled={!!pending || !item}
+                    onPress={() =>
+                      setEditIndex(editIndex === index ? null : index)
+                    }
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      minHeight: 44,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                      opacity: pending || !item ? 0.35 : 1,
+                    }}
+                  >
+                    <Copy style={{ flexShrink: 1, fontWeight: "600" }}>
+                      {item?.subcategory ?? "Unavailable item"}
+                    </Copy>
+                    <View
+                      style={{
+                        minWidth: 20,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Asset
+                        name="16-371-imgImage2.png"
+                        width={7.5}
+                        height={7.5}
+                        style={{ opacity: 0.5 }}
+                      />
+                    </View>
+                  </Pressable>
+                  <Copy>{money(unit * line.quantity, store?.currency)}</Copy>
+                </Row>
+                <Small style={{ fontSize: 14, paddingBottom: 10 }}>
+                  {variants.map((v) => v!.name).join(", ")}
+                </Small>
+              </Box>
               {line.note && <Small>Note: {line.note}</Small>}
               {editIndex === index && (
                 <Box>
@@ -672,15 +711,29 @@ export function Cart() {
                 <Btn
                   circle
                   outline
-                  disabled={!!pending || line.quantity === 1}
+                  disabled={!!pending}
                   label={`Decrease ${item?.subcategory} quantity`}
                   onPress={() => {
                     key.current = requestKey();
-                    setCart(
-                      cart.map((x, i) =>
-                        i === index ? { ...x, quantity: x.quantity - 1 } : x,
-                      ),
-                    );
+                    const nextCart =
+                      line.quantity <= 1
+                        ? cart.filter((_, i) => i !== index)
+                        : cart.map((x, i) =>
+                            i === index
+                              ? { ...x, quantity: x.quantity - 1 }
+                              : x,
+                          );
+                    setCart(nextCart);
+                    if (line.quantity <= 1) {
+                      setEditIndex((current) =>
+                        current === index
+                          ? null
+                          : current !== null && current > index
+                            ? current - 1
+                            : current,
+                      );
+                      if (!nextCart.length && !goBack()) nav("Cafe menu");
+                    }
                   }}
                 >
                   −
@@ -702,31 +755,9 @@ export function Cart() {
                 >
                   +
                 </Btn>
-                <Row>
-                  <Link
-                    disabled={!!pending}
-                    onPress={() => {
-                      key.current = requestKey();
-                      setCart(cart.filter((_, i) => i !== index));
-                    }}
-                  >
-                    Remove
-                  </Link>
-                  <Link
-                    disabled={!!pending}
-                    onPress={() =>
-                      setEditIndex(editIndex === index ? null : index)
-                    }
-                  >
-                    Modify item
-                  </Link>
-                </Row>
               </Row>
             </Box>
           ))}
-          <Link disabled={!!pending} onPress={() => nav("Cafe menu")}>
-            Add more items
-          </Link>
           <VoucherCodeField
             key={storeId}
             storeId={storeId}
