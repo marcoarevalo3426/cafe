@@ -39,7 +39,7 @@ export default function AccountInvitation() {
       }}
     >
       <Copy style={{ fontSize: 22, fontWeight: "700" }}>
-        A little more to look forward to
+        Unlock more features
       </Copy>
       <Copy>
         Create your account to keep your orders and vouchers together, share

@@ -995,14 +995,14 @@ export function Success() {
         Your order will be ready shortly. Thank you.
       </Copy>
       {order && (
-        <Box>
-          <Copy>Name: {order.customer}</Copy>
+        <Box style={{ alignItems: "center" }}>
+          <Copy style={{ textAlign: "center" }}>Name: {order.customer}</Copy>
           {order.lines.map((l, i) => (
-            <Copy key={i}>
+            <Copy key={i} style={{ textAlign: "center", maxWidth: "100%" }}>
               {l.quantity} x {l.name} · {l.description}
             </Copy>
           ))}
-          <Copy style={{ fontWeight: "600" }}>
+          <Copy style={{ fontWeight: "600", textAlign: "center" }}>
             Total:{" "}
             {money(
               order.total,
@@ -1010,12 +1010,18 @@ export function Success() {
             )}
           </Copy>
           {!!order.coffeeRewardAmount && (
-            <Small>Free coffee reward: {money(order.coffeeRewardAmount)}</Small>
+            <Small style={{ textAlign: "center" }}>
+              Free coffee reward: {money(order.coffeeRewardAmount)}
+            </Small>
           )}
           {order.voucherAmount > 0 && (
-            <Small>Paid with vouchers: {money(order.voucherAmount)}</Small>
+            <Small style={{ textAlign: "center" }}>
+              Paid with vouchers: {money(order.voucherAmount)}
+            </Small>
           )}
-          <Small>Order #{order.id.slice(0, 8)}</Small>
+          <Small style={{ textAlign: "center" }}>
+            Order #{order.id.slice(0, 8)}
+          </Small>
         </Box>
       )}
       <Btn onPress={() => nav("My Cafe")}>Back to My Cafe</Btn>
