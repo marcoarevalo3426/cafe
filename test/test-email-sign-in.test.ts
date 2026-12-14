@@ -8,10 +8,12 @@ import {
 import { Database } from "./support/database";
 import { Domain, digest } from "../server/domain";
 import { createApp } from "../server/app";
+import type { User } from "../src/types";
+import type { Session } from "../server/storage";
 
 const exemptEmail = "marco.arevalo3426@gmail.com";
 
-test("the email-code exemption is disabled by default and limited to the approved Gmail address in explicitly enabled deployments", () => {
+test("legacy test sessions retain their original email-code exemption policy", () => {
   assert.equal(testEmailSignInEnabled({}), false);
   for (const stage of ["test", "production"]) {
     const enabled = { APP_STAGE: stage, TEST_EMAIL_SIGN_IN: "allowlisted" };
@@ -44,22 +46,15 @@ test("the email-code exemption is disabled by default and limited to the approve
   );
 });
 
-for (const stage of ["test", "production"]) {
-  test(`only Gmail skips verification in ${stage}; other admin and customer accounts require codes and old bypass sessions are rejected`, async () => {
-    const previous = {
-      stage: process.env.APP_STAGE,
-      mode: process.env.TEST_EMAIL_SIGN_IN,
-    };
+for (const production of [false, true]) {
+  test(`email-only sign-in works with production=${production}, preserves accounts and enforces session and role restrictions`, async () => {
     const db = new Database();
     const d = new Domain(db, false);
     const http = serverlessExpress({
-      app: createApp(d, {
-        production: true,
-        origin: "https://cafe.example.com",
-      }),
+      app: createApp(d, { production, origin: "https://cafe.example.com" }),
     });
     let cookies: string[] = [];
-    const request = async (path: string, body?: unknown) => {
+    const request = async (path: string, body?: unknown, native = false) => {
       const response = (await http(
         {
           version: "2.0",
@@ -69,6 +64,7 @@ for (const stage of ["test", "production"]) {
           headers: {
             "content-type": "application/json",
             origin: "https://cafe.example.com",
+            ...(native ? { "x-cafe-client": "native" } : {}),
           },
           requestContext: {
             http: {
@@ -83,9 +79,7 @@ for (const stage of ["test", "production"]) {
         {} as any,
       )) as any;
       if (response.cookies)
-        cookies = response.cookies.map(
-          (cookie: string) => cookie.split(";")[0],
-        );
+        cookies = response.cookies.map((c: string) => c.split(";")[0]);
       return {
         status: response.statusCode,
         body: JSON.parse(response.body),
@@ -93,86 +87,105 @@ for (const stage of ["test", "production"]) {
       };
     };
     try {
-      process.env.APP_STAGE = stage;
-      process.env.TEST_EMAIL_SIGN_IN = "allowlisted";
-      const response = await request("/auth/request", { email: exemptEmail });
-      assert.equal(response.status, 200);
-      assert.equal(response.body.user.email, exemptEmail);
-      assert.equal(response.body.user.role, undefined);
-      assert.equal(response.body.token, undefined);
-      const gmailToken = cookies[0].slice("cafe_session=".length);
-      assert.ok(
-        response.cookies.some(
-          (cookie: string) => /HttpOnly/.test(cookie) && /Secure/.test(cookie),
-        ),
+      for (const role of ["customer", "owner"] as const) {
+        const user: User = {
+          id: role,
+          email: `${role}@example.com`,
+          role,
+          name: "Existing",
+          phone: "0400000000",
+          orderNotifications: false,
+          announcements: false,
+          cardPaymentsDisabled: true,
+        };
+        await db.put("users", user);
+        cookies = [];
+        const login = await request("/auth/request", {
+          email: ` ${role.toUpperCase()}@EXAMPLE.COM `,
+        });
+        assert.equal(login.status, 200);
+        assert.deepEqual(login.body.user, user);
+        assert.equal(login.body.token, undefined);
+        assert.equal(login.body.developmentCode, undefined);
+        assert.equal(login.body.expiresAt, undefined);
+        assert.match(login.cookies[0], /HttpOnly/);
+        assert.match(login.cookies[0], /SameSite=Strict/);
+        assert.equal(/; Secure/.test(login.cookies[0]), production);
+        assert.equal((await request("/bootstrap")).body.user.id, user.id);
+      }
+      for (const email of [exemptEmail, "marevalo@nepgroup.com"]) {
+        cookies = [];
+        const login = await request("/auth/request", { email });
+        assert.equal(login.status, 200);
+        assert.equal(login.body.user.role, undefined);
+        assert.deepEqual((await request("/bootstrap")).body.accountRoles, [
+          "owner",
+          "customer",
+          "admin",
+        ]);
+        assert.equal(
+          (await request("/auth/role", { role: "admin" })).status,
+          200,
+        );
+        assert.equal((await request("/bootstrap")).body.user.role, "admin");
+        assert.equal(
+          (await request("/auth/role", { role: "customer" })).status,
+          200,
+        );
+        assert.equal(
+          (await request("/admin", { action: "settings", price: 1 })).status,
+          403,
+        );
+      }
+      cookies = [];
+      const signup = await request(
+        "/auth/request",
+        { email: "new@example.com", role: "admin" },
+        true,
       );
-      assert.deepEqual((await request("/bootstrap")).body.accountRoles, [
-        "owner",
-        "customer",
-        "admin",
-      ]);
+      assert.equal(signup.status, 200);
+      assert.equal(signup.body.user.role, undefined);
+      assert.doesNotMatch(signup.body.token, /^testing_/);
+      assert.deepEqual((await request("/bootstrap")).body.accountRoles, []);
       assert.equal(
         (await request("/auth/role", { role: "admin" })).status,
+        400,
+      );
+      assert.equal(
+        (await request("/auth/role", { role: "customer" })).status,
         200,
+      );
+      const repeated = await request("/auth/request", {
+        email: "NEW@example.com",
+      });
+      assert.equal(repeated.body.user.id, signup.body.user.id);
+      assert.equal(repeated.body.user.role, "customer");
+      assert.equal(
+        (await db.list<User>("users")).filter(
+          (u) => u.email === "new@example.com",
+        ).length,
+        1,
+      );
+      const token = cookies[0].slice("cafe_session=".length);
+      const session = (await db.get<Session>("sessions", digest(token)))!;
+      await db.put("sessions", { ...session, expires: Date.now() - 1 });
+      assert.equal((await request("/bootstrap")).body.user, null);
+      await request("/auth/request", { email: "new@example.com" });
+      assert.equal((await request("/auth/logout", {})).status, 200);
+      assert.equal(await d.authenticate(signup.body.token), null);
+      const user = (await db.get<User>("users", signup.body.user.id))!;
+      await db.put("users", { ...user, disabled: true });
+      assert.equal(
+        (await request("/auth/request", { email: user.email })).status,
+        403,
+      );
+      assert.equal(
+        (await request("/auth/request", { email: "invalid" })).status,
+        400,
       );
       assert.equal((await db.list("otp")).length, 0);
       assert.equal((await db.list("jobs")).length, 0);
-      await assert.rejects(
-        d.signInForTesting("marevalo@nepgroup.com"),
-        /verification is required/,
-      );
-      await assert.rejects(
-        d.signInForTesting("other@example.com"),
-        /verification is required/,
-      );
-
-      // Demo only suppresses outbound delivery/code hiding in this unit fixture.
-      // The HTTP application remains production, so local sign-in is unavailable.
-      d.demo = true;
-      for (const email of ["marevalo@nepgroup.com", "other@example.com"]) {
-        cookies = [];
-        const required = await request("/auth/request", {
-          email,
-          skipVerification: true,
-        });
-        assert.equal(required.status, 200);
-        assert.equal(required.body.user, undefined);
-        assert.match(required.body.developmentCode, /^\d{6}$/);
-        const verified = await d.verify(email, required.body.developmentCode);
-        assert.ok(await d.authenticate(verified.token));
-        if (email === "marevalo@nepgroup.com") {
-          const selected = await d.chooseAccount(
-            verified.user,
-            "admin",
-            verified.token,
-          );
-          assert.equal(selected.role, "admin");
-          await db.put("sessions", {
-            id: digest("legacy-nep-bypass"),
-            userId: selected.id,
-            expires: Date.now() + 60000,
-            testEmailSignIn: true,
-            activeRole: "admin",
-          });
-          assert.equal(await d.authenticate("legacy-nep-bypass"), null);
-          await assert.rejects(
-            d.chooseAccount(selected, "owner", "legacy-nep-bypass"),
-            /sign in/,
-          );
-        }
-      }
-      process.env.TEST_EMAIL_SIGN_IN = "disabled";
-      assert.equal(await d.authenticate(gmailToken), null);
-      await assert.rejects(d.signInForTesting(exemptEmail), /unavailable/);
-      cookies = [];
-      const disabled = await request("/auth/request", { email: exemptEmail });
-      assert.equal(disabled.body.user, undefined);
-      assert.match(disabled.body.developmentCode, /^\d{6}$/);
     } finally {
-      if (previous.stage === undefined) delete process.env.APP_STAGE;
-      else process.env.APP_STAGE = previous.stage;
-      if (previous.mode === undefined) delete process.env.TEST_EMAIL_SIGN_IN;
-      else process.env.TEST_EMAIL_SIGN_IN = previous.mode;
       await db.close();
     }
   });

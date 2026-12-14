@@ -16,10 +16,6 @@ import {
 import { checkout, stripe, customer, getCards } from "./integrations";
 import { isLocalTestingRequest } from "./local-testing";
 import { emailConfiguration } from "./email";
-import {
-  testEmailSignInEnabled,
-  emailVerificationExempt,
-} from "./test-email-sign-in";
 import { normalizeBasePath } from "../src/paths";
 import {
   isAdminAccount,
@@ -216,23 +212,7 @@ export function createApp(
     respondSession(req, res, result);
   });
   app.post("/api/auth/request", loginLimit, async (req, res) => {
-    if (testingAvailable(req)) {
-      const existing = await d.localExistingSignIn(req.body.email);
-      if (existing) {
-        respondSession(req, res, existing);
-        return;
-      }
-    }
-    if (emailVerificationExempt(email(req.body.email))) {
-      respondSession(req, res, await d.signInForTesting(req.body.email));
-      return;
-    }
-    assert(
-      d.demo || emailConfiguration(),
-      "Email sign-in is not configured yet.",
-      503,
-    );
-    res.json(await d.requestCode(req.body.email));
+    respondSession(req, res, await d.signInWithEmail(req.body.email));
   });
   app.post("/api/auth/verify", loginLimit, async (req, res) => {
     const result = await d.verify(req.body.email, req.body.code);
@@ -299,7 +279,6 @@ export function createApp(
       cards,
       paymentWarning,
       testingModeAvailable: testingAvailable(req),
-      testEmailSignInAvailable: testEmailSignInEnabled(),
     });
   });
   app.post("/api/menu/template", auth, async (req, res) => {

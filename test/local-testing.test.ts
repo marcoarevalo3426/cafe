@@ -206,8 +206,8 @@ test("local Testing mode skips codes for designated emails, opens account choice
       email: "marevalo@nepgroup.com",
     });
     const localAccount = await localSignIn.json();
-    assert.equal(localAccount.user.role, "admin");
-    assert.match(localAccount.token, /^testing_/);
+    assert.equal(localAccount.user.role, undefined);
+    assert.doesNotMatch(localAccount.token, /^testing_/);
     assert.equal(localAccount.developmentCode, undefined);
   } finally {
     await new Promise<void>((resolve, reject) =>
@@ -233,8 +233,8 @@ test("local sign-in recognizes existing emails without a code and preserves thei
   for (const [email, role] of [
     [" CUSTOMER@CAFE.TEST ", "customer"],
     ["owner@cafe.test", "owner"],
-    ["marevalo@nepgroup.com", "admin"],
-  ]) {
+    ["marevalo@nepgroup.com", undefined],
+  ] as const) {
     const response = await fetch(base + "/auth/request", {
       method: "POST",
       headers: {
@@ -248,12 +248,12 @@ test("local sign-in recognizes existing emails without a code and preserves thei
     assert.equal(result.user.role, role);
     assert.equal(result.user.email, email.trim().toLowerCase());
     assert.equal(result.developmentCode, undefined);
-    assert.match(result.token, /^testing_/);
+    assert.doesNotMatch(result.token, /^testing_/);
     assert.equal((await d.authenticate(result.token))?.role, role);
     if (role === "customer")
       assert.equal(result.user.cardPaymentsDisabled, true);
     d.demo = false;
-    assert.equal(await d.authenticate(result.token), null);
+    assert.equal((await d.authenticate(result.token))?.id, result.user.id);
     d.demo = true;
   }
   assert.equal((await db.list("otp")).length, 0);
@@ -275,9 +275,10 @@ test("local sign-in recognizes existing emails without a code and preserves thei
     }),
   });
   const signup = await unknown.json();
-  assert.equal(signup.user, undefined);
-  assert.match(signup.developmentCode, /^\d{6}$/);
-  assert.equal((await db.list("users")).length, count);
+  assert.equal(signup.user.email, "unknown@cafe.test");
+  assert.equal(signup.developmentCode, undefined);
+  assert.equal((await db.list("users")).length, count + 1);
+  assert.equal((await db.list("jobs")).length, 0);
 });
 
 for (const config of [
@@ -327,8 +328,8 @@ for (const config of [
           skipVerification: true,
         }),
       });
-      assert.equal((await request.json()).user, undefined);
-      assert.equal((await db.list("sessions")).length, 0);
+      assert.equal((await request.json()).user.email, "known@cafe.test");
+      assert.equal((await db.list("sessions")).length, 1);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((e) => (e ? reject(e) : resolve())),
@@ -380,8 +381,9 @@ test("public requests cannot expose Testing mode or reuse a local test session",
       email: "marevalo@nepgroup.com",
     });
     assert.equal(request.status, 200);
-    assert.equal(request.data.user, undefined);
-    assert.match(request.data.developmentCode, /^\d{6}$/);
+    assert.equal(request.data.user.email, "marevalo@nepgroup.com");
+    assert.equal(request.data.user.role, undefined);
+    assert.equal(request.data.developmentCode, undefined);
     assert.equal((await send("/auth/testing", { role: "admin" })).status, 404);
     assert.equal(
       (await send("/auth/testing", { email: "marevalo@nepgroup.com" })).status,

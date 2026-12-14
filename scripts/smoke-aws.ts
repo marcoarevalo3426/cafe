@@ -1,14 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { DynamoDatabase } from "../server/dynamodb";
-import { digest } from "../server/domain";
 import type { User } from "../src/types";
 import type { Session } from "../server/storage";
 
 async function main() {
-  // Creates only synthetic verification data; sends no email and never touches vouchers.
+  // Creates only a synthetic email-only account; sends no email and never touches vouchers.
   const deployment = JSON.parse(await readFile(".aws-deployment.json", "utf8"));
   const identity = JSON.parse(
     execFileSync("aws", ["sts", "get-caller-identity", "--output", "json"], {
@@ -20,8 +19,6 @@ async function main() {
   process.env.AWS_REGION = deployment.region;
   const db = new DynamoDatabase(deployment.Table);
   const email = `smoke-${randomUUID()}@example.invalid`;
-  const code = String(100000 + Math.floor(Math.random() * 900000));
-  const salt = randomBytes(16).toString("hex");
   let cookie = "";
   const post = async (path: string, data: unknown) => {
     const response = await fetch(`${deployment.Website}/api${path}`, {
@@ -45,15 +42,14 @@ async function main() {
     return { body, setCookie };
   };
   try {
-    await db.put("otp", {
-      id: email,
-      hash: digest(salt + code),
-      salt,
-      attempts: 0,
-      created: Date.now(),
-      expires: Date.now() + 180000,
-    });
-    const verified = await post("/auth/verify", { email, code });
+    const verified = await post("/auth/request", { email });
+    assert.equal(verified.body.developmentCode, undefined);
+    assert.equal(verified.body.expiresAt, undefined);
+    assert.equal(await db.get("otp", email), undefined);
+    assert.equal(
+      (await db.list<{ to: string }>("jobs")).some((job) => job.to === email),
+      false,
+    );
     assert.equal(verified.body.user.email, email);
     assert.match(verified.setCookie ?? "", /HttpOnly/i);
     assert.match(verified.setCookie ?? "", /Secure/i);
@@ -90,7 +86,7 @@ async function main() {
     });
     await post("/auth/logout", {});
     console.log(
-      "PASS: public verification, secure cookie, cookie forwarding, role selection, saved settings and logout. No email or payment sent.",
+      "PASS: public email-only sign-in, no OTP/email job, secure cookie, cookie forwarding, role selection, saved settings and logout. No email or payment sent.",
     );
   } finally {
     await db.atomic(async () => {

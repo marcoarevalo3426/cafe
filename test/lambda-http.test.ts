@@ -58,18 +58,16 @@ test("API Gateway events preserve JSON bodies, base64 bodies and session cookies
       invalid.body.error,
       "Invalid email address. Please try again.",
     );
-    const requested = await post(
+    const signedIn = await post(
       "/api/auth/request",
       { email: "lambda@cafe.test" },
       true,
     );
-    assert.equal(requested.status, 200);
-    assert.match(requested.body.developmentCode, /^\d{6}$/);
-    const verified = await post("/api/auth/verify", {
-      email: "lambda@cafe.test",
-      code: requested.body.developmentCode,
-    });
-    assert.equal(verified.status, 200);
+    assert.equal(signedIn.status, 200);
+    assert.equal(signedIn.body.user.email, "lambda@cafe.test");
+    assert.equal(signedIn.body.developmentCode, undefined);
+    assert.equal((await db.list("otp")).length, 0);
+    assert.equal((await db.list("jobs")).length, 0);
     assert.ok(cookies.some((cookie) => cookie.startsWith("cafe_session=")));
     const assigned = await post("/api/auth/role", { role: "customer" }, true);
     assert.equal(assigned.status, 200);
@@ -79,7 +77,7 @@ test("API Gateway events preserve JSON bodies, base64 bodies and session cookies
   }
 });
 
-test("API account selection trusts the verified session and restricts Admin to the two allowed emails", async () => {
+test("API account selection trusts the signed-in session and restricts Admin to the two allowed emails", async () => {
   const db = new Database();
   const domain = new Domain(db, true);
   const http = serverlessExpress({
@@ -120,11 +118,7 @@ test("API account selection trusts the verified session and restricts Admin to t
       "ordinary@example.com",
     ]) {
       cookies = [];
-      const code = await domain.requestCode(email);
-      const login = await request("/auth/verify", {
-        email,
-        code: code.developmentCode,
-      });
+      const login = await request("/auth/request", { email });
       assert.equal(login.status, 200);
       assert.equal(login.body.user.role, undefined);
       const bootstrap = await request("/bootstrap");

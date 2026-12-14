@@ -177,6 +177,9 @@ export class Domain {
     await this.consumeCode(address, code);
     return this.signIn(address);
   }
+  async signInWithEmail(raw: unknown) {
+    return this.signIn(email(raw));
+  }
   async signInForTesting(raw: unknown) {
     assert(testEmailSignInEnabled(), "Test email sign-in is unavailable.", 404);
     const address = email(raw);

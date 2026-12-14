@@ -25,12 +25,8 @@ test("HTTP authentication, session cookie, access control and logout work end to
   try {
     assert.equal((await post("/menu/template", { name: "Tea" })).status, 401);
     assert.equal((await post("/auth/request", { email: "bad" })).status, 400);
-    const code = await (
-      await post("/auth/request", { email: "new-owner@cafe.test" })
-    ).json();
-    const response = await post("/auth/verify", {
+    const response = await post("/auth/request", {
       email: "new-owner@cafe.test",
-      code: code.developmentCode,
     });
     assert.equal(response.status, 200);
     const cookie = response.headers.get("set-cookie")!.split(";")[0];
