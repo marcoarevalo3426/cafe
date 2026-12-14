@@ -28,41 +28,41 @@ test("guests can apply verified bearer credit without gaining access to an email
   );
 });
 
-test("cart defaults to vouchers for positive credit and card for zero credit", () => {
-  assert.equal(cartPaymentMethod(1500, "cafe"), "voucher");
-  assert.equal(cartPaymentMethod(1, "cafe"), "voucher");
-  assert.equal(cartPaymentMethod(0, "cafe"), "card");
-  assert.equal(cartPaymentMethod(-1, "cafe"), "card");
+test("cart starts without a payment selection regardless of voucher credit", () => {
+  assert.equal(cartPaymentMethod(1500, "cafe"), null);
+  assert.equal(cartPaymentMethod(1, "cafe"), null);
+  assert.equal(cartPaymentMethod(0, "cafe"), null);
+  assert.equal(cartPaymentMethod(-1, "cafe"), null);
 });
 
-test("cart respects an explicit choice, falls back when credit runs out, and defaults again for another cafe", () => {
+test("cart respects explicit choices and clears selection when credit expires or the cafe changes", () => {
   assert.equal(
     cartPaymentMethod(1500, "cafe", { storeId: "cafe", method: "card" }),
     "card",
   );
   assert.equal(
     cartPaymentMethod(0, "cafe", { storeId: "cafe", method: "voucher" }),
-    "card",
+    null,
   );
   assert.equal(
     cartPaymentMethod(1500, "other", { storeId: "cafe", method: "card" }),
-    "voucher",
+    null,
   );
   assert.equal(
     cartPaymentMethod(0, "other", { storeId: "cafe", method: "voucher" }),
-    "card",
+    null,
   );
 });
 
 test("coffee rewards require selection and an eligible reward amount; other payment choices preserve the reward", () => {
   const reward = { storeId: "cafe", method: "coffee-reward" } as const;
-  assert.equal(cartPaymentMethod(1500, "cafe", null, 500), "voucher");
-  assert.equal(cartPaymentMethod(0, "cafe", null, 500), "card");
+  assert.equal(cartPaymentMethod(1500, "cafe", null, 500), null);
+  assert.equal(cartPaymentMethod(0, "cafe", null, 500), null);
   assert.equal(cartPaymentMethod(1500, "cafe", reward, 500), "coffee-reward");
   assert.equal(cartPaymentMethod(0, "cafe", reward, 500), "coffee-reward");
-  assert.equal(cartPaymentMethod(1500, "cafe", reward, 0), "voucher");
-  assert.equal(cartPaymentMethod(0, "cafe", reward, 0), "card");
-  assert.equal(cartPaymentMethod(0, "other", reward, 500), "card");
+  assert.equal(cartPaymentMethod(1500, "cafe", reward, 0), null);
+  assert.equal(cartPaymentMethod(0, "cafe", reward, 0), null);
+  assert.equal(cartPaymentMethod(0, "other", reward, 500), null);
   assert.equal(
     cartPaymentMethod(
       1500,
@@ -160,7 +160,7 @@ test("verification replaces stale wallet credit so positive verified vouchers re
       cartVoucherBalance([own], "cafe", own.email, "", 1000),
       "cafe",
     ),
-    "card",
+    null,
   );
   const balance = cartVoucherBalance(
     [own],
@@ -171,7 +171,7 @@ test("verification replaces stale wallet credit so positive verified vouchers re
     verified,
   );
   assert.equal(balance, 700);
-  assert.equal(cartPaymentMethod(balance, "cafe"), "voucher");
+  assert.equal(cartPaymentMethod(balance, "cafe"), null);
   assert.equal(
     cartVoucherBalance(
       [{ ...own, balance: 1000 }],

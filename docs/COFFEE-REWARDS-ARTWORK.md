@@ -1,11 +1,12 @@
-# Earned coffee stamp
+# Coffee rewards artwork
 
-Asset: [coffee-cup-earned.png](../public/design/coffee-cup-earned.png).
+The loyalty card uses these transparent SVG assets:
 
-Created with the built-in image generation tool by editing the user-provided cup image. The final asset has a transparent background and is used for purchased coffee stamps and available free rewards. Empty stamps retain the original SVG artwork. The original generated PNG was copied into the repository without editing its pixels.
+- Empty stamp: [thicker-outline white cup](../public/design/loyalty-cup-white.svg).
+- Earned stamp / available free reward: [inverted black cup](../public/design/loyalty-cup-black.svg).
 
-Additional requested design exports are included as [transparent inverted PNG](../public/design/coffee-cup-inverted-transparent.png) and [inverted SVG vector](../public/design/coffee-cup-inverted-vector.svg). Their generation details are in [PNG prompt](coffee-cup-inverted-prompt.txt) and [SVG prompt](coffee-cup-inverted-vector-prompt.txt).
+Both have right-side handles and share the same viewBox so their visible sizes and positions align. The files contain SVG paths with black and white fills, transparent handle holes and no background rectangle or embedded bitmap. The paths were traced from the approved generated PNG images; the source PNGs were not changed.
 
-Final edit prompt:
+The approved images were made with the built-in image generation tool. See the [generation and outline-edit prompts](loyalty-cup-prompts.txt).
 
-> Use case: precise-object-edit. Edit target: the provided black cup and saucer loyalty stamp image. Add a clearly visible BLACK curved cup handle on the RIGHT side, attached naturally at the upper and lower right of the cup, with a transparent hole. Keep the cup body solid black, the oval coffee surface inside solid WHITE, and the saucer black with a white line separating it from the cup. Preserve the simple crisp black-and-white vector-style silhouette, perspective and proportions. No steam, no text, no gradients, no shadows, no square backing. Actual transparent background. IMPORTANT: tight framing, enlarge the complete cup, handle and saucer to fill about 90 percent of the canvas width and 80 percent of the height, with only small even transparent margins. This is a tiny coffee loyalty stamp for a white app background, so make the handle legible at small sizes.
+Earlier design exports remain available as [black cup PNG](../public/design/coffee-cup-earned.png), [inverted transparent PNG](../public/design/coffee-cup-inverted-transparent.png) and [inverted SVG](../public/design/coffee-cup-inverted-vector.svg). Their generation details are in [PNG prompt](coffee-cup-inverted-prompt.txt) and [SVG prompt](coffee-cup-inverted-vector-prompt.txt).

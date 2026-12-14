@@ -31,6 +31,7 @@ import AccountInvitation from "./AccountInvitation";
 import PaymentFrame from "./PaymentFrame";
 import { cardPaymentsAllowed } from "./payment-policy";
 import { onlinePaymentsAvailable, cardsForCafe } from "./online-payments";
+import { searchCafes } from "./cafe-search";
 type VoucherPaymentMethod = "card" | "apple-pay" | "google-pay" | "cash";
 export function Vouchers() {
   const { data, nav, run, refresh, reviewVoucherPurchase } = useApp();
@@ -444,8 +445,7 @@ export function Vouchers() {
 export function GenerateVouchers({
   purchase,
 }: { purchase?: PendingVoucherPurchase } = {}) {
-  const { data, nav, run, refresh, notice, storeId, setVoucherConfirmation } =
-    useApp();
+  const { data, nav, run, refresh, notice, setVoucherConfirmation } = useApp();
   const guest = !data.user;
   const [guestEmail, setGuestEmail] = useState(data.guestEmail ?? "");
   const [pending, setPending] = useState("");
@@ -479,19 +479,25 @@ export function GenerateVouchers({
     [cashReceived, setCashReceived] = useState(false);
   const key = useRef(requestKey());
   const total = Number(quantity) * Math.round(Number(amount) * 100);
-  const [adminStore, setAdminStore] = useState(
-    cafeChoices.find((store) => store.id === storeId)?.id ??
-      cafeChoices[0]?.id ??
-      "",
-  );
+  const [selectedCafeId, setSelectedCafeId] = useState("");
+  const [cafeQuery, setCafeQuery] = useState("");
+  const cafeMatches = searchCafes(cafeChoices, cafeQuery);
   const store = data.stores.find(
     (s) =>
       s.id ===
       (purchase?.storeId ??
         (data.user?.role === "admin" || customer || guest
-          ? adminStore
+          ? selectedCafeId
           : data.user?.storeId)),
   );
+  function changeCafe(id: string, query: string) {
+    if (pending) return;
+    setSelectedCafeId(id);
+    setCafeQuery(query);
+    setCashReceived(false);
+    setPayment("card");
+    key.current = requestKey();
+  }
   const allowCard = cardPaymentsAllowed(data.user);
   const onlinePayments = onlinePaymentsAvailable(data, store);
   const savedCard = cardsForCafe(
@@ -606,17 +612,62 @@ export function GenerateVouchers({
       {step === 0 ? (
         <>
           {(data.user?.role === "admin" || customer || guest) && (
-            <Select
-              label="Cafe"
-              value={adminStore}
-              onChange={(id) => {
-                setAdminStore(id);
-                setCashReceived(false);
-                setPayment("card");
-                key.current = requestKey();
-              }}
-              options={cafeChoices.map((s) => ({ value: s.id, label: s.name }))}
-            />
+            <Box style={{ gap: 12 }}>
+              <Field
+                label="Search cafes"
+                placeholder="Search by cafe name or address"
+                value={cafeQuery}
+                editable={!pending}
+                onChange={(query) => changeCafe("", query)}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={200}
+              />
+              {!selectedCafeId && (
+                <ScrollView
+                  style={{ maxHeight: 260 }}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <Box style={{ gap: 8 }}>
+                    {cafeMatches.map(({ store: cafe }) => (
+                      <Pressable
+                        key={cafe.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Select ${cafe.name}`}
+                        disabled={!!pending}
+                        onPress={() => changeCafe(cafe.id, cafe.name)}
+                        style={({ pressed }) => ({
+                          padding: 16,
+                          borderWidth: 1,
+                          borderColor: "#888",
+                          borderRadius: 8,
+                          gap: 4,
+                          backgroundColor: pressed ? "#e8e8e8" : "#fff",
+                        })}
+                      >
+                        <Copy style={{ fontWeight: "600" }}>{cafe.name}</Copy>
+                        {!!cafe.address && (
+                          <Small style={{ color: "#000" }}>
+                            {cafe.address}
+                          </Small>
+                        )}
+                      </Pressable>
+                    ))}
+                    {!cafeMatches.length && (
+                      <Empty>No cafes match your search.</Empty>
+                    )}
+                  </Box>
+                </ScrollView>
+              )}
+            </Box>
+          )}
+          {store && (
+            <Box style={{ gap: 8 }} accessibilityLiveRegion="polite">
+              <Copy style={{ fontWeight: "600" }}>
+                Selected cafe: {store.name}
+              </Copy>
+              <Small>These vouchers can only be used at {store.name}.</Small>
+            </Box>
           )}
           <Box style={{ marginTop: 32, alignItems: "center", gap: 24 }}>
             <Row>
@@ -669,6 +720,7 @@ export function GenerateVouchers({
             </Row>
             <Btn
               style={{ width: 173, marginTop: 12 }}
+              disabled={!store}
               onPress={() =>
                 void run(async () => {
                   validate();
@@ -707,9 +759,12 @@ export function GenerateVouchers({
                     Date.UTC(Number(year), Number(month), 1),
                 )}
               </Small>
+              <Small>These vouchers can only be used at {store?.name}.</Small>
               {!purchase && (
                 <Row style={{ justifyContent: "flex-end" }}>
-                  <Link onPress={() => setStep(0)}>modify</Link>
+                  <Link disabled={!!pending} onPress={() => setStep(0)}>
+                    modify
+                  </Link>
                   <Asset name="16-566-imgImage5.png" width={12} height={12} />
                 </Row>
               )}
@@ -828,6 +883,7 @@ export function GenerateVouchers({
           <Btn
             style={{ width: 173, alignSelf: "flex-end" }}
             disabled={
+              !store ||
               !!pending ||
               (guest && !emailValid(guestEmail.trim())) ||
               (selectedPayment === "cash" && !cashReceived) ||

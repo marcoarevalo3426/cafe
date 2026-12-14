@@ -398,8 +398,20 @@ test("a saved-card checkout uses menu prices, verifies the stored fingerprint be
   await connect();
   const card = await saveCard();
   const started = await begin({ ...orderBody, savedCardId: card.id });
+  assert.equal(
+    started.embedded,
+    true,
+    "Saved-card checkout supports the secure modal",
+  );
+  assert.equal(
+    count.created,
+    0,
+    "Opening checkout does not authorize a payment",
+  );
+  assert.equal(count.captures, 0);
   assert.equal((await post("/cards/delete", { id: card.id })).status, 409);
   const form = await get(started.path);
+  assert.equal(form.headers.get("X-Frame-Options"), "SAMEORIGIN");
   const html = await form.text();
   assert.match(html, /Pay with saved card/);
   assert.ok(!html.includes('id="card-container"'));

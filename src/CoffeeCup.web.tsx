@@ -1,7 +1,6 @@
 import React from "react";
 import { Image } from "react-native";
 import { coffeeIconSvg } from "./coffee-icon";
-import CoffeeCupEarned from "./CoffeeCupEarned";
 
 export default function CoffeeCup({
   inverted = false,
@@ -10,7 +9,6 @@ export default function CoffeeCup({
   inverted?: boolean;
   size?: number;
 }) {
-  if (inverted) return <CoffeeCupEarned size={size} />;
   return (
     <Image
       accessible={false}

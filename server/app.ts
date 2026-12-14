@@ -652,7 +652,7 @@ export function createApp(
           return res.json({
             url,
             checkoutId: c.id,
-            embedded: !!user.guest,
+            embedded: !!user.guest || method === "card",
             coffeeRewardAmount: c.payload.coffeeRewardAmount ?? 0,
           });
         }

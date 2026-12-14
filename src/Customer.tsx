@@ -425,10 +425,11 @@ export function Cart() {
     preferredPayment !== "coffee-reward" &&
     (!onlinePayments ||
       !allowCard ||
-      (preferredPayment === "card" && !guest && !savedCard))
-      ? balance > 0
-        ? "voucher"
-        : null
+      (preferredPayment === "card" && !guest && !savedCard) ||
+      ((preferredPayment === "apple-pay" ||
+        preferredPayment === "google-pay") &&
+        store?.paymentProvider !== "square"))
+      ? null
       : preferredPayment;
   const useCoffeeReward = selectedPayment === "coffee-reward";
   const rewardAmount = pending
@@ -455,10 +456,8 @@ export function Cart() {
       return;
     setPaymentChoice({ storeId, method });
     key.current = requestKey();
-    if (guest && method === "card") {
+    if (method === "card") {
       setCardModal(true);
-      if (isOrderName(orderName) && emailValid(guestEmail.trim()))
-        void submit(true);
     }
   }
   async function submit(forceCard = false) {
@@ -472,6 +471,7 @@ export function Cart() {
       const payingWithVoucher = !forceCard && useVoucher;
       const amountDue = forceCard ? total : remaining;
       const method = forceCard ? "card" : selectedPayment;
+      if (!method) throw new Error("Choose a payment method.");
       if (!allowCard && amountDue > 0)
         throw new Error(cardPaymentsDisabledMessage);
       if (
@@ -718,7 +718,6 @@ export function Cart() {
             disabled={!!pending}
             onVerified={(voucher) => {
               setVerifiedVoucher(voucher);
-              if (voucher) setPaymentChoice({ storeId, method: "voucher" });
               key.current = requestKey();
             }}
           />
@@ -780,6 +779,9 @@ export function Cart() {
               Google Pay
             </Choice>
           </View>
+          {!selectedPayment && (
+            <Small>Choose a payment method to continue.</Small>
+          )}
           {showCoffeeReward && !pending && calculatedRewardAmount <= 0 && (
             <Small>
               Add a coffee to your cart to use your free coffee reward.
@@ -796,8 +798,8 @@ export function Cart() {
           )}
           {!!savedCards.length &&
             !guest &&
-            (selectedPayment === "card" ||
-              ((useVoucher || useCoffeeReward) && remaining > 0)) && (
+            (useVoucher || useCoffeeReward) &&
+            remaining > 0 && (
               <Select
                 label="Saved card"
                 value={savedCard.id}
@@ -821,13 +823,15 @@ export function Cart() {
           )}
           <Row accessibilityLiveRegion="polite">
             <Copy style={{ flex: 1, fontWeight: "600" }}>
-              {allowCard
-                ? selectedPayment === "apple-pay"
-                  ? "Remaining to pay by Apple Pay"
-                  : selectedPayment === "google-pay"
-                    ? "Remaining to pay by Google Pay"
-                    : "Remaining to pay by card"
-                : "Additional voucher balance needed"}
+              {!selectedPayment
+                ? "Amount to pay"
+                : allowCard
+                  ? selectedPayment === "apple-pay"
+                    ? "Remaining to pay by Apple Pay"
+                    : selectedPayment === "google-pay"
+                      ? "Remaining to pay by Google Pay"
+                      : "Remaining to pay by card"
+                  : "Additional voucher balance needed"}
             </Copy>
             <Copy style={{ fontWeight: "600" }}>
               {money(remaining, store?.currency)}
@@ -913,6 +917,7 @@ export function Cart() {
           ) : (
             <Btn
               disabled={
+                !selectedPayment ||
                 !isOrderName(orderName) ||
                 (guest && !emailValid(guestEmail.trim())) ||
                 (remaining > 0 &&
@@ -925,7 +930,9 @@ export function Cart() {
                       !guest &&
                       !savedCard)))
               }
-              onPress={() => void submit()}
+              onPress={() =>
+                selectedPayment === "card" ? setCardModal(true) : void submit()
+              }
             >
               Submit Order
             </Btn>
@@ -944,38 +951,74 @@ export function Cart() {
             onComplete={() => void check()}
           />
         ) : (
-          <>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ gap: 16 }}
+          >
             <Copy>
-              Enter your order details, then add your card securely with the
-              cafe's payment provider.
+              {guest
+                ? "Enter your order details, then add your card securely with the cafe's payment provider."
+                : "Review your order details and saved card, then continue to secure payment."}
             </Copy>
             <Field
               label="Name for the order"
               value={orderName}
               maxLength={20}
-              onChange={(value) =>
-                setNameChoice({ userId, name: cleanOrderName(value) })
-              }
+              onChange={(value) => {
+                setNameChoice({ userId, name: cleanOrderName(value) });
+                key.current = requestKey();
+              }}
             />
-            <Field
-              label="Email for your receipt"
-              value={guestEmail}
-              onChange={setGuestEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+            {guest ? (
+              <Field
+                label="Email for your receipt"
+                value={guestEmail}
+                onChange={(value) => {
+                  setGuestEmail(value);
+                  key.current = requestKey();
+                }}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            ) : (
+              <>
+                <Small>Receipt email: {data.user?.email}</Small>
+                {!!savedCard && (
+                  <Select
+                    label="Saved card"
+                    value={savedCard.id}
+                    onChange={(value) => {
+                      setCardChoice(value);
+                      key.current = requestKey();
+                    }}
+                    options={savedCards.map((card) => ({
+                      value: card.id,
+                      label: `${card.brand.toUpperCase()} •••• ${card.last4}${card.provider === "testing" ? " · Test card" : ""}`,
+                    }))}
+                  />
+                )}
+              </>
+            )}
             <Small>
-              Your card is used for this order and won't be saved to an account.
+              {guest
+                ? "Your card is used for this order and won't be saved to an account."
+                : "Your saved card is processed securely by the cafe's payment provider."}
             </Small>
             <Btn
               disabled={
-                !isOrderName(orderName) || !emailValid(guestEmail.trim())
+                !isOrderName(orderName) ||
+                (guest && !emailValid(guestEmail.trim())) ||
+                (!guest && !savedCard) ||
+                !allowCard ||
+                !onlinePayments
               }
               onPress={() => void submit(true)}
             >
-              Enter card details · {money(total, store?.currency)}
+              {guest ? "Enter card details" : "Continue to secure payment"} ·{" "}
+              {money(total, store?.currency)}
             </Btn>
-          </>
+          </ScrollView>
         )}
       </Dialog>
     </Section>

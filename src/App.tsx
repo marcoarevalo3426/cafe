@@ -347,7 +347,7 @@ export default function App() {
   }
   const title =
     page === "My Cafe"
-      ? "Find a cafe"
+      ? "My Cafe"
       : page === "Buy Vouchers" ||
           (page === "Generate vouchers" && data.user?.role === "customer")
         ? "Buy Vouchers"

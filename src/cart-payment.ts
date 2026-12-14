@@ -43,12 +43,12 @@ export function cartPaymentMethod(
   storeId: string,
   choice: CartPaymentChoice | null = null,
   rewardAmount = 0,
-): CartPaymentMethod {
+): CartPaymentMethod | null {
   if (
     choice?.storeId === storeId &&
     (choice.method !== "voucher" || balance > 0) &&
     (choice.method !== "coffee-reward" || rewardAmount > 0)
   )
     return choice.method;
-  return balance > 0 ? "voucher" : "card";
+  return null;
 }
