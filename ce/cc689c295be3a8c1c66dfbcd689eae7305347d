@@ -1,0 +1,23 @@
+src/App.tsx
+  s_28d8a426d303da::t_d83268d2117e00 61,569
+src/brand.ts
+  s_28d8a426d303da::t_d83268d2117e00 2
+src/Auth.tsx
+  s_28d8a426d303da::t_d83268d2117e00 8,89,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cecc689c295be3a8c1c66dfbcd689eae7305347d",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
