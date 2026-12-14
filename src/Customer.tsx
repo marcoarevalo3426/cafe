@@ -22,6 +22,7 @@ import {
   emailValid,
   type CartLine,
   type VerifiedVoucher,
+  type Store,
 } from "./types";
 import { VoucherCodeField } from "./VoucherCodeField";
 import { cleanOrderName, isOrderName } from "./order-name";
@@ -46,7 +47,31 @@ import PaymentFrame from "./PaymentFrame";
 import AccountInvitation from "./AccountInvitation";
 import CoffeeRewards from "./CoffeeRewards";
 import AppLogo from "./AppLogo";
+import InfoIcon from "./InfoIcon";
 import { coffeeRewardDiscount, isCoffeeItem } from "./coffee-rewards";
+
+function CafeMapButton({ store }: { store: Pick<Store, "name" | "address"> }) {
+  if (!store.address.trim()) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View ${store.name} location on map`}
+      onPress={() =>
+        void externalLink(
+          `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`,
+        )
+      }
+      style={{
+        minWidth: 44,
+        minHeight: 44,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <InfoIcon />
+    </Pressable>
+  );
+}
 
 export function MyCafe() {
   const { data, nav, setStoreId } = useApp();
@@ -116,12 +141,11 @@ export function MyCafe() {
             }}
           >
             <CafeButtonBackground uri={s.banner} />
-            <Copy style={{ fontWeight: "600", fontSize: 20 }}>{s.name}</Copy>
-            {!!s.address && (
-              <Small style={{ textAlign: "center", color: "#000" }}>
-                {s.address}
-              </Small>
-            )}
+            <Copy
+              style={{ textAlign: "center", fontWeight: "600", fontSize: 20 }}
+            >
+              {s.name}
+            </Copy>
             {distance !== undefined && (
               <Small style={{ color: "#000" }}>
                 {distance < 1
@@ -166,18 +190,8 @@ export function CafeMenu() {
         <Copy style={{ flex: 1, fontSize: 20, fontWeight: "600" }}>
           {store?.name ?? "Cafe"}
         </Copy>
+        {store && <CafeMapButton store={store} />}
       </Row>
-      {store?.address && (
-        <Link
-          onPress={() =>
-            void externalLink(
-              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`,
-            )
-          }
-        >
-          {store.address}
-        </Link>
-      )}
       <CoffeeRewards storeId={storeId} />
       <ScrollView
         horizontal

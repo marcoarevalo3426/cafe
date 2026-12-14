@@ -10,6 +10,7 @@ export const homePage = (data: Pick<Bootstrap, "user">) =>
           ? "Management"
           : "My Cafe";
 export const publicPages = [
+  "FAQ",
   "Sign up",
   "My Cafe",
   "Cafe menu",

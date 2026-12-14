@@ -44,6 +44,7 @@ import {
   type VoucherPurchaseConfirmation,
 } from "./types";
 import Auth from "./Auth";
+import FAQ from "./FAQ";
 import MenuBuilder from "./MenuBuilder";
 import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
 import {
@@ -423,8 +424,14 @@ export default function App() {
         )}
         <Pressable
           accessibilityRole="button"
-          onPress={() => {}}
-          style={{ padding: 12, minHeight: 44 }}
+          accessibilityState={{ selected: page === "FAQ" }}
+          onPress={() => nav("FAQ")}
+          style={{
+            padding: 12,
+            minHeight: 44,
+            borderRadius: 8,
+            backgroundColor: page === "FAQ" ? "#2c2c2c" : "transparent",
+          }}
         >
           <Copy style={{ color: "#f5f5f5", textAlign: "right" }}>FAQ</Copy>
         </Pressable>
@@ -445,6 +452,9 @@ export default function App() {
   }
   let content: React.ReactNode;
   switch (page) {
+    case "FAQ":
+      content = <FAQ />;
+      break;
     case "Orders":
     case "Order history":
       content = (
