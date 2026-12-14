@@ -32,8 +32,8 @@ export default function PaymentFrame({
     <iframe
       ref={frame}
       src={url}
-      title="Secure card payment"
-      allow="payment *"
+      title="Secure payment"
+      allow="payment"
       style={{
         width: "100%",
         height: "min(440px, 55vh)",

@@ -531,9 +531,10 @@ export function Cart() {
       }
     });
   }
-  async function check() {
-    await run(async () => {
+  async function check(quiet = false, active = () => true) {
+    const update = async () => {
       const r = await api(`/checkout/${pending}`);
+      if (!active()) return;
       if (r.status === "fulfilled") {
         setCardModal(false);
         setLastOrder(r.result);
@@ -546,12 +547,36 @@ export function Cart() {
         setCardModal(false);
         key.current = requestKey();
         await refresh();
-      } else
+      } else if (!quiet)
         notice(
           "Your payment is still pending. Complete checkout or cancel it to release your vouchers.",
         );
-    });
+    };
+    if (quiet) {
+      try {
+        await update();
+      } catch {
+        // A temporary network failure should not interrupt secure checkout.
+        // Poll again; the user can still reopen or cancel their payment.
+      }
+    } else await run(update);
   }
+  const checkLatest = useRef(check);
+  checkLatest.current = check;
+  useEffect(() => {
+    if (!pending) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      await checkLatest.current(true, () => active);
+      if (active) timer = setTimeout(() => void poll(), 4000);
+    };
+    timer = setTimeout(() => void poll(), 4000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [pending]);
   return (
     <Section>
       {!cart.length ? (
@@ -896,9 +921,11 @@ export function Cart() {
           {pending ? (
             <>
               {!!cardUrl && (
-                <Btn onPress={() => setCardModal(true)}>Enter card details</Btn>
+                <Btn onPress={() => setCardModal(true)}>
+                  Open secure payment
+                </Btn>
               )}
-              <Btn onPress={() => void check()}>Check payment status</Btn>
+              <Small>Your order updates automatically after payment.</Small>
               <Btn
                 outline
                 onPress={() =>
@@ -941,7 +968,13 @@ export function Cart() {
       )}
       <Dialog
         visible={cardModal}
-        title="Secure card payment"
+        title={
+          selectedPayment === "apple-pay"
+            ? "Apple Pay"
+            : selectedPayment === "google-pay"
+              ? "Google Pay"
+              : "Secure card payment"
+        }
         onClose={() => setCardModal(false)}
       >
         {cardUrl ? (

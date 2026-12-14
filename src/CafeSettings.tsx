@@ -297,6 +297,19 @@ export function SquareIntegrationPage({
             and save Square integration. Then activate online payments when you
             are ready to accept payments.
           </Copy>
+          <Copy style={{ fontWeight: "700" }}>Step 4: Enable Apple Pay</Copy>
+          <Copy>
+            In the same Square application, select Apple Pay and add your app's
+            exact HTTPS domain, including its subdomain. Complete domain
+            verification. This app provides Square's verification file at
+            /.well-known/apple-developer-merchantid-domain-association.
+          </Copy>
+          <Small>
+            Apple Pay requires a registered HTTPS domain and Safari with Apple
+            Pay set up. Google Pay requires HTTPS and an available Google Pay
+            wallet. Both wallets require HTTPS; Apple Pay also cannot be
+            completed on localhost.
+          </Small>
           <Btn onPress={() => setInstructions(false)}>Close instructions</Btn>
         </ScrollView>
       </Dialog>

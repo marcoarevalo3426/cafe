@@ -652,7 +652,7 @@ export function createApp(
           return res.json({
             url,
             checkoutId: c.id,
-            embedded: !!user.guest || method === "card",
+            embedded: true,
             coffeeRewardAmount: c.payload.coffeeRewardAmount ?? 0,
           });
         }
@@ -772,7 +772,9 @@ export function createApp(
   app.post("/api/payments/form/:token", async (req, res) => {
     assert(
       Object.keys(req.body).every((key) =>
-        ["sourceId", "name", "consent", "cancel"].includes(key),
+        ["sourceId", "verificationToken", "name", "consent", "cancel"].includes(
+          key,
+        ),
       ),
       "Use the secure Square payment form.",
     );
@@ -1189,6 +1191,15 @@ export function createApp(
   });
   // API requests must never fall through to Express's HTML 404 or the SPA.
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found." }));
+  app.use(
+    "/.well-known",
+    express.static(resolve("public/.well-known"), {
+      dotfiles: "allow",
+      maxAge: "1h",
+      fallthrough: false,
+      setHeaders: (res) => res.setHeader("Content-Type", "text/plain"),
+    }),
+  );
   app.use("/fonts", express.static(resolve("public/fonts"), { maxAge: "7d" }));
   app.use(
     "/design",

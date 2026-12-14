@@ -696,6 +696,12 @@ export class SquarePayments {
         /^(cnon|wnon):[^\s]{1,4000}$/.test(body.sourceId),
       "Use the secure Square form to verify your payment details.",
     );
+    assert(
+      body.verificationToken === undefined ||
+        (typeof body.verificationToken === "string" &&
+          /^[^\s]{1,4000}$/.test(body.verificationToken)),
+      "Invalid payment verification. Retry the secure payment form.",
+    );
     if (form.purpose === "save") {
       assert(body.consent === true, "Confirm you want to save this card.");
       assert(
@@ -815,6 +821,9 @@ export class SquarePayments {
         storeId: form.storeId,
         userId: user.id,
         source: this.encrypt(form.storeId, body.sourceId),
+        ...(body.verificationToken
+          ? { verification: this.encrypt(form.storeId, body.verificationToken) }
+          : {}),
         integration: form.integration,
         ...(card
           ? { customerId: card.customerId, fingerprint: card.fingerprint }
@@ -833,6 +842,7 @@ export class SquarePayments {
       integration: Integration;
       customerId?: string;
       fingerprint?: string;
+      verification?: string;
     }>("paymentAttempts", c.id);
     if (!attempt) {
       if (c.square?.cancelRequested || c.createdAt < Date.now() - 15 * 60000)
@@ -851,6 +861,14 @@ export class SquarePayments {
         ({ payment } = await this.call(config, "/payments", "POST", {
           idempotency_key: c.id,
           source_id: this.token({ ...config, encryptedToken: attempt.source }),
+          ...(attempt.verification
+            ? {
+                verification_token: this.token({
+                  ...config,
+                  encryptedToken: attempt.verification,
+                }),
+              }
+            : {}),
           amount_money: {
             amount: c.amount,
             currency: c.currency.toUpperCase(),

@@ -48,6 +48,7 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
     decline: false,
   };
   const count = { captures: 0, cancels: 0, created: 0 };
+  const paymentRequests: any[] = [];
   const transport: typeof fetch = async (input, options) => {
     const path = new URL(String(input)).pathname;
     const body = options?.body ? JSON.parse(String(options.body)) : {};
@@ -82,6 +83,7 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
     if (path.startsWith("/v2/cards/") && path.endsWith("/disable"))
       return Response.json({ card: { enabled: false } });
     if (path === "/v2/payments" && method === "POST") {
+      paymentRequests.push(body);
       assert.equal(body.autocomplete, false);
       if (faults.decline)
         return Response.json(
@@ -235,6 +237,8 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
     faults,
     count,
     payments,
+    paymentRequests,
+    base,
     post,
     get,
     connect,
@@ -434,6 +438,7 @@ test("Apple Pay and Google Pay remain independent choices without an app-saved c
   await connect();
   for (const method of ["apple-pay", "google-pay"]) {
     const started = await begin({ ...orderBody, payment: method }, method);
+    assert.equal(started.embedded, true);
     const html = await (await get(started.path)).text();
     assert.ok(!html.includes('id="card-container"'));
     assert.ok(html.includes(`"method":"${method}"`));
@@ -455,6 +460,68 @@ test("Apple Pay and Google Pay remain independent choices without an app-saved c
     cartPaymentMethod(500, "cafe", { storeId: "cafe", method: "google-pay" }),
     "google-pay",
   );
+});
+
+test("wallet buyer verification reaches Square, stays encrypted during retries, and cannot double-charge", async (t) => {
+  const {
+    db,
+    connect,
+    begin,
+    post,
+    get,
+    orderBody,
+    faults,
+    count,
+    paymentRequests,
+  } = await setup(t);
+  await connect();
+  const started = await begin({ ...orderBody, payment: "google-pay" });
+  for (const verificationToken of [null, "", "bad token", "x".repeat(4001)]) {
+    assert.equal(
+      (
+        await post(started.path, {
+          sourceId: "wnon:test-wallet",
+          verificationToken,
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.equal(paymentRequests.length, 0);
+  faults.timeoutCreate = true;
+  const verificationToken = "verified-wallet-buyer-private";
+  assert.equal(
+    (
+      await post(started.path, {
+        sourceId: "wnon:test-wallet",
+        verificationToken,
+      })
+    ).status,
+    503,
+  );
+  const attempt = await db.get<any>("paymentAttempts", started.checkoutId);
+  assert.ok(attempt.verification);
+  assert(!JSON.stringify(attempt).includes(verificationToken));
+  const completed = await get(`/checkout/${started.checkoutId}`);
+  assert.equal((await completed.json()).status, "fulfilled");
+  assert.equal(paymentRequests.length, 2);
+  assert(
+    paymentRequests.every((r) => r.verification_token === verificationToken),
+  );
+  assert.equal(count.created, 1);
+  assert.equal(count.captures, 1);
+});
+
+test("the Apple Pay domain association URL serves the official file rather than the app HTML", async (t) => {
+  const { base } = await setup(t);
+  const response = await fetch(
+    base + "/.well-known/apple-developer-merchantid-domain-association",
+  );
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type")!, /text\/plain/);
+  const file = await response.text();
+  assert.match(file, /^[a-f\d\s]+$/i);
+  assert.ok(file.length > 1000);
 });
 
 test("voucher shortfalls require a saved card and a mismatched authorization is cancelled without capture or losing voucher credit", async (t) => {
