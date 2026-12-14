@@ -280,9 +280,6 @@ export function MenuItemScreen() {
   }
   return (
     <Section>
-      <Copy style={{ fontSize: 24, fontWeight: "600" }}>
-        {item.subcategory}
-      </Copy>
       {item.groups.map((g, index) => (
         <MenuVariations
           key={g.id}

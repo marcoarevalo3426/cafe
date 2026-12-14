@@ -37,7 +37,6 @@ export function Vouchers() {
   const { data, nav, run, refresh, reviewVoucherPurchase } = useApp();
   const role = data.user?.role;
   const [selected, setSelected] = useState<string[]>([]),
-    [sort, setSort] = useState<"balance" | "expiresAt">("balance"),
     [direction, setDirection] = useState(1),
     [share, setShare] = useState<Voucher | null>(null),
     [assign, setAssign] = useState<Voucher | null>(null),
@@ -48,7 +47,7 @@ export function Vouchers() {
   const showVoucherCode = role !== "owner";
   const showAssign = role === "admin";
   const vouchers = [...data.vouchers].sort(
-    (a, b) => (a[sort] - b[sort]) * direction,
+    (a, b) => (a.balance - b.balance) * direction,
   );
   const columnStyle = { flex: 1, minWidth: 0 };
   const columnCount = owner ? (showAssign ? 7 : 5) : 4;
@@ -87,10 +86,6 @@ export function Vouchers() {
         ? selected.filter((x) => x !== id)
         : [...selected, id],
     );
-  }
-  function sortBy(field: typeof sort) {
-    setSort(field);
-    setDirection(sort === field ? -direction : 1);
   }
   return (
     <Box style={{ gap: 0 }}>
@@ -183,7 +178,7 @@ export function Vouchers() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sort vouchers by value"
-              onPress={() => sortBy("balance")}
+              onPress={() => setDirection((current) => -current)}
               style={{
                 ...valueColumnStyle,
                 minHeight: 44,
@@ -201,18 +196,15 @@ export function Vouchers() {
                 )}
               </Row>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sort vouchers by validity"
-              onPress={() => sortBy("expiresAt")}
+            <View
               style={{
                 ...validColumnStyle,
                 minHeight: 44,
                 justifyContent: "center",
               }}
             >
-              <Copy style={{ fontSize: 14 }}>Valid ⌄</Copy>
-            </Pressable>
+              <Copy style={{ fontSize: 14 }}>Valid</Copy>
+            </View>
             {showAssign && (
               <Copy
                 style={{ ...columnStyle, fontSize: 14, textAlign: "center" }}
@@ -227,7 +219,7 @@ export function Vouchers() {
                 textAlign: "center",
               }}
             >
-              {owner ? "Delete" : "Share"}
+              {owner ? "Delete" : ""}
             </Copy>
           </Row>
           <Line />

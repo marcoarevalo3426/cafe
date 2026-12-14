@@ -122,6 +122,7 @@ export async function processJobs(domain: Domain) {
           const announcement = job.data?.kind === "announcement";
           if (
             !user ||
+            user.disabled ||
             (announcement ? !user.announcements : !user.orderNotifications)
           ) {
             await domain.db.put("jobs", { ...job, sentAt: Date.now() });

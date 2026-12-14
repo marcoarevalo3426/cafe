@@ -1451,23 +1451,41 @@ export class Domain {
     return c;
   }
   async completeOrder(user: User, orderId: string) {
-    const o = await this.db.get<Order>("orders", orderId);
-    assert(o, "Order not found.", 404);
-    await this.ownedStore(user, o.storeId);
-    await this.db.put("orders", {
-      ...o,
-      status: "done",
-      completedAt: Date.now(),
+    return this.db.atomic(async () => {
+      const o = await this.db.get<Order>("orders", orderId);
+      assert(o, "Order not found.", 404);
+      await this.ownedStore(user, o.storeId);
+      if (o.status === "done") return;
+      const customer = await this.db.get<User>("users", o.userId);
+      const notify =
+        customer?.orderNotifications === true && !customer.disabled;
+      const completedAt = Date.now();
+      await this.db.put("orders", {
+        ...o,
+        status: "done",
+        completedAt,
+        ...(notify ? { readyNotificationAt: completedAt } : {}),
+      });
+      if (notify)
+        await this.queue(
+          "push",
+          customer.id,
+          "Your order is ready to collect",
+          "Your order is ready to collect.",
+          { kind: "order-ready", orderId: o.id },
+        );
     });
-    const customer = await this.db.get<User>("users", o.userId);
-    if (customer?.orderNotifications)
-      await this.queue(
-        "push",
-        customer.id,
-        "Your order is ready",
-        "Your cafe order is ready to collect.",
-        { orderId: o.id },
-      );
+  }
+  async readOrderReadyNotification(user: User, orderId: string) {
+    return this.db.atomic(async () => {
+      const order = await this.db.get<Order>("orders", orderId);
+      assert(order && order.userId === user.id, "Order not found.", 404);
+      if (!order.readyNotificationAt || order.readyNotificationReadAt) return;
+      await this.db.put("orders", {
+        ...order,
+        readyNotificationReadAt: Date.now(),
+      });
+    });
   }
   async deleteVouchers(user: User, ids: unknown) {
     assert(

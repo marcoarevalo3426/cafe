@@ -428,6 +428,10 @@ export function createApp(
     );
     res.json({ ok: true });
   });
+  app.post("/api/orders/ready/read", auth, async (req, res) => {
+    await d.readOrderReadyNotification(res.locals.user, text(req.body.id));
+    res.json({ ok: true });
+  });
   const voucherCodeLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 30,

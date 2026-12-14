@@ -86,6 +86,8 @@ export interface Order {
   status: "incoming" | "done";
   createdAt: number;
   completedAt?: number;
+  readyNotificationAt?: number;
+  readyNotificationReadAt?: number;
   payment: string;
 }
 export interface Voucher {

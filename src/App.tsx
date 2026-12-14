@@ -63,6 +63,7 @@ import { reorderCart } from "./reorder";
 import { orderAge } from "./order-age";
 import AppLogo from "./AppLogo";
 import CartIcon from "./CartIcon";
+import OrderReadyNotification from "./OrderReadyNotification";
 const initial: Bootstrap = {
   user: null,
   stores: [],
@@ -751,31 +752,10 @@ export default function App() {
                   </Btn>
                 </View>
               )}
-              {(page === "Cafe menu" || page === "Menu item") &&
-                cart.length > 0 && (
-                  <View
-                    style={{
-                      padding: 16,
-                      backgroundColor: "#fff",
-                      borderTopWidth: 1,
-                      borderColor: "#d9d9d9",
-                    }}
-                  >
-                    <Btn
-                      style={{
-                        width: "100%",
-                        maxWidth: 500,
-                        alignSelf: "center",
-                      }}
-                      onPress={() => nav("View cart")}
-                    >
-                      View Cart ({cart.reduce((n, l) => n + l.quantity, 0)})
-                    </Btn>
-                  </View>
-                )}
             </View>
           </View>
         )}
+        <OrderReadyNotification key={data.user?.id ?? "guest"} />
         <Modal
           visible={drawer}
           transparent
