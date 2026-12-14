@@ -86,7 +86,8 @@
           "must": [
             "API rules precede SPA fallback; no secrets in frontend settings",
             "Square SDK script/frame origins are allowed only on /api/payments/form/**; credentials must stay server-side and payment forms must not be cached",
-            "Guest payment forms may be embedded only by the same origin; all other pages deny framing"
+            "Guest payment forms may be embedded only by the same origin; all other pages deny framing",
+            "Apple Pay association URL must rewrite to the .txt asset with HTTP 200 before SPA fallback; extensionless Amplify assets otherwise redirect to a trailing slash"
           ]
         }
       },
@@ -94,6 +95,11 @@
         "Name": "nep-cafe-voucher-test",
         "Platform": "WEB",
         "CustomRules": [
+          {
+            "Source": "/.well-known/apple-developer-merchantid-domain-association",
+            "Target": "/apple-pay-domain-association.txt",
+            "Status": "200"
+          },
           {
             "Source": "/api/<*>",
             "Target": {

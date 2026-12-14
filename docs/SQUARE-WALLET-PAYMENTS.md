@@ -11,7 +11,9 @@ accounts.
 2. Deploy both the backend and the website. The website includes Square's public
    Apple Pay association file at
    `/.well-known/apple-developer-merchantid-domain-association`. This URL must
-   return the file directly over HTTPS, without redirects or app HTML.
+   return the file directly over HTTPS, without redirects or app HTML. Amplify
+   uses an exact HTTP 200 rewrite to `apple-pay-domain-association.txt` to avoid
+   its trailing-slash redirect for extensionless static assets.
 3. In the same application's Square Developer Dashboard, select **Production →
    Apple Pay → Add Domain**. Register the exact hostname used by customers,
    including any subdomain. Complete Square's domain verification and terms.
