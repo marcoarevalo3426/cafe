@@ -1,0 +1,6 @@
+Deliverable: coffee-cup-inverted-vector.svg
+True SVG paths and an ellipse, with no embedded raster image or background shape.
+The vector curves recreate the supplied cup. A color-inverted reference was generated with the built-in image generation tool in edit mode, transparent_background=true.
+
+Reference prompt:
+Use case: precise-object-edit. Make an inverted black-and-white version of the attached simple coffee cup and saucer icon. Change the white cup and saucer to solid BLACK and the black oval coffee surface to solid WHITE. Preserve the same cup silhouette, ellipse perspective, proportions and framing. Keep the thin gap between the cup base and saucer transparent. No handle, no steam, no text, no extra objects. Background must be actual transparent alpha, no colored backing, no rectangle, no checkerboard baked in. Crisp flat vector-style shapes, no gradients, no glow, no shadows. This is the reference for a clean SVG vector deliverable.

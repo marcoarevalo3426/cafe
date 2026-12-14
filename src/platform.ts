@@ -128,7 +128,11 @@ export const prepareFonts = () =>
 export const exportJSON = async (data: unknown, name: string) => {
   await Share.share({ title: name, message: JSON.stringify(data, null, 2) });
 };
-let pending: { checkout: string | null; cancelled: string | null } = {
+let pending: {
+  checkout: string | null;
+  cancelled: string | null;
+  signIn?: boolean;
+} = {
   checkout: null,
   cancelled: null,
 };
@@ -136,6 +140,7 @@ Linking.addEventListener("url", (event) => {
   try {
     const url = new URL(event.url);
     pending = {
+      signIn: url.searchParams.get("signin") === "1",
       checkout: url.searchParams.get("checkout"),
       cancelled: url.searchParams.get("cancelled"),
     };
@@ -149,3 +154,10 @@ export const clearCheckoutParams = () => {
 export const preferredStoreId = Constants.expoConfig?.extra?.storeId ?? "";
 
 export const localTestingClient = () => __DEV__;
+
+export const currentLocation = async (): Promise<{
+  latitude: number;
+  longitude: number;
+}> => {
+  throw new Error("Search by cafe name or suburb on this device.");
+};

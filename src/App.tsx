@@ -41,11 +41,20 @@ import {
   type MenuItem,
   type Order,
   type PendingVoucherPurchase,
+  type VoucherPurchaseConfirmation,
 } from "./types";
 import Auth from "./Auth";
 import MenuBuilder from "./MenuBuilder";
-import { Vouchers, GenerateVouchers } from "./Vouchers";
-import { MyCafe, CafeMenu, MenuItemScreen, Cart, Success } from "./Customer";
+import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
+import {
+  MyCafe,
+  CafeMenu,
+  MenuItemScreen,
+  Cart,
+  Success,
+  AccountCreated,
+} from "./Customer";
+import { homePage as home, publicPages, navigationItems } from "./navigation";
 import { Profile, Settings, PaymentMethods, Feedback } from "./Account";
 import Admin from "./Admin";
 import { SquareIntegrationPage } from "./CafeSettings";
@@ -76,17 +85,9 @@ function scopeBootstrap(data: Bootstrap): Bootstrap {
     vouchers: data.vouchers.filter((v) => v.storeId === preferredStoreId),
   };
 }
-const home = (data: Bootstrap) =>
-  !data.user?.role
-    ? "Sign up"
-    : data.user.role === "owner"
-      ? "Orders"
-      : data.user.role === "admin"
-        ? "Management"
-        : "My Cafe";
 export default function App() {
   const [data, setData] = useState(initial),
-    [page, setPage] = useState("Sign up"),
+    [page, setPage] = useState("My Cafe"),
     [loading, setLoading] = useState(true),
     [fatal, setFatal] = useState(""),
     [busy, setBusy] = useState(false),
@@ -96,6 +97,8 @@ export default function App() {
     [storeId, setStore] = useState(""),
     [selectedItem, setSelectedItem] = useState<MenuItem | null>(null),
     [lastOrder, setLastOrder] = useState<Order | null>(null),
+    [voucherConfirmation, setVoucherConfirmation] =
+      useState<VoucherPurchaseConfirmation | null>(null),
     [selectedVoucherPurchase, setSelectedVoucherPurchase] =
       useState<PendingVoucherPurchase | null>(null);
   const { width } = useWindowDimensions();
@@ -116,15 +119,17 @@ export default function App() {
     if (n === generation.current) {
       const previous = current.current;
       if (
-        previous.user &&
-        (!next.user ||
-          (previous.user.role === "owner" &&
-            (previous.user.storeId !== next.user.storeId ||
-              next.user.role !== "owner")))
+        (next.user?.role === "owner" && !previous.user) ||
+        (previous.user &&
+          (!next.user ||
+            (previous.user.role === "owner" &&
+              (previous.user.storeId !== next.user.storeId ||
+                next.user.role !== "owner"))))
       ) {
         setCart([]);
         setSelectedItem(null);
         setLastOrder(null);
+        setVoucherConfirmation(null);
         setSelectedVoucherPurchase(null);
         stack.current = [];
         setDrawer(false);
@@ -141,7 +146,6 @@ export default function App() {
   }, []);
   const nav = useCallback((next: string) => {
     const user = current.current.user;
-    const publicPages = ["Sign up", "My Cafe", "Cafe menu", "Menu item"];
     if (!user && !publicPages.includes(next)) next = "Sign up";
     if (next === "Choose account") {
       if (!current.current.accountRoles?.length) return;
@@ -149,6 +153,7 @@ export default function App() {
       setCart([]);
       setSelectedItem(null);
       setLastOrder(null);
+      setVoucherConfirmation(null);
       setSelectedVoucherPurchase(null);
     }
     setPage((previous) => {
@@ -195,11 +200,12 @@ export default function App() {
     await setSession(null);
     setCart([]);
     setLastOrder(null);
+    setVoucherConfirmation(null);
     setSelectedVoucherPurchase(null);
     setSelectedItem(null);
     stack.current = [];
     await refresh();
-    setPage("Sign up");
+    setPage("My Cafe");
     setDrawer(false);
   }, [refresh]);
   const start = useCallback(async () => {
@@ -213,9 +219,20 @@ export default function App() {
       setStore(next.user?.storeId ?? next.stores[0]?.id ?? "");
       setPage(home(next));
       const params = checkoutParams();
-      if (next.user && params.checkout) {
+      if (params.signIn && !params.checkout && !params.cancelled) {
+        if (!next.user) setPage("Sign up");
+        clearCheckoutParams();
+      }
+      if ((next.user || next.guest) && params.checkout) {
         const r = await api(`/checkout/${params.checkout}`);
-        if (r.status === "fulfilled") {
+        if (
+          r.purchase &&
+          (r.status === "fulfilled" || r.purchase.pendingCash)
+        ) {
+          setVoucherConfirmation(r.purchase);
+          setPage("Voucher confirmation");
+          await refresh();
+        } else if (r.status === "fulfilled") {
           if (r.result?.lines) {
             setLastOrder(r.result);
             setPage("Payment successful");
@@ -234,7 +251,7 @@ export default function App() {
           );
         clearCheckoutParams();
       }
-      if (next.user && params.cancelled) {
+      if ((next.user || next.guest) && params.cancelled) {
         await api("/checkout/cancel", { id: params.cancelled });
         setMessage("Checkout cancelled. Your vouchers have been released.");
         clearCheckoutParams();
@@ -323,43 +340,26 @@ export default function App() {
     ? data.stores.find((store) => store.id === data.user?.storeId)?.logo ||
       data.appLogo
     : data.appLogo;
-  const menu = owner
-    ? [
-        "Orders",
-        "Vouchers",
-        "Generate vouchers",
-        "Menu",
-        "Profile",
-        "Settings",
-        "Send feedback",
-      ]
-    : admin
-      ? ["Management", "Vouchers", "Generate vouchers", "Profile", "Settings"]
-      : [
-          "My Cafe",
-          "Order history",
-          "Profile",
-          "Payment method",
-          "Vouchers",
-          "Settings",
-          "Submit feedback",
-        ];
+  const menu = navigationItems(data);
   function reviewVoucherPurchase(purchase: PendingVoucherPurchase) {
     setSelectedVoucherPurchase(purchase);
     nav("Review voucher order");
   }
   const title =
-    page === "Generate vouchers" && data.user?.role === "customer"
-      ? "Buy Vouchers"
-      : page === "Review voucher order"
-        ? "Generate vouchers"
-        : page === "Menu item"
-          ? (selectedItem?.subcategory ?? "Menu")
-          : page === "Cafe menu"
-            ? "Menu"
-            : page === "Send feedback" || page === "Submit feedback"
-              ? "Send your feedback"
-              : page;
+    page === "My Cafe"
+      ? "Find a cafe"
+      : page === "Buy Vouchers" ||
+          (page === "Generate vouchers" && data.user?.role === "customer")
+        ? "Buy Vouchers"
+        : page === "Review voucher order"
+          ? "Generate vouchers"
+          : page === "Menu item"
+            ? (selectedItem?.subcategory ?? "Menu")
+            : page === "Cafe menu"
+              ? "Menu"
+              : page === "Send feedback" || page === "Submit feedback"
+                ? "Send your feedback"
+                : page;
   const isAuth =
     page === "Sign up" ||
     page === "Choose account" ||
@@ -396,9 +396,7 @@ export default function App() {
             accessibilityRole="button"
             accessibilityState={{
               selected: item === page,
-              disabled: !data.user && item !== "My Cafe",
             }}
-            disabled={!data.user && item !== "My Cafe"}
             onPress={() => nav(item)}
             style={{
               minHeight: 44,
@@ -406,7 +404,6 @@ export default function App() {
               paddingHorizontal: 12,
               backgroundColor: item === page ? "#2c2c2c" : "transparent",
               borderRadius: 8,
-              opacity: !data.user && item !== "My Cafe" ? 0.35 : 1,
             }}
           >
             <Copy style={{ color: "#f5f5f5", textAlign: "right" }}>{item}</Copy>
@@ -426,10 +423,13 @@ export default function App() {
         <Pressable
           accessibilityRole="button"
           onPress={() => (data.user ? void run(logout) : nav("Sign up"))}
-          style={{ padding: 12, minHeight: 44 }}
+          style={{
+            padding: 12,
+            minHeight: 44,
+          }}
         >
           <Copy style={{ color: "#f5f5f5", textAlign: "right" }}>
-            {data.user ? "Log out" : "Sign up / Sign in"}
+            {data.user ? "Log out" : "Sign in"}
           </Copy>
         </Pressable>
       </View>
@@ -461,8 +461,12 @@ export default function App() {
     case "Vouchers":
       content = <Vouchers />;
       break;
+    case "Buy Vouchers":
     case "Generate vouchers":
       content = <GenerateVouchers />;
+      break;
+    case "Voucher confirmation":
+      content = <VoucherConfirmation />;
       break;
     case "Review voucher order":
       content =
@@ -515,6 +519,9 @@ export default function App() {
     case "View cart":
       content = <Cart />;
       break;
+    case "Account created":
+      content = <AccountCreated />;
+      break;
     case "Payment successful":
       content = <Success />;
       break;
@@ -540,6 +547,8 @@ export default function App() {
         setStoreId: changeStore,
         lastOrder,
         setLastOrder,
+        voucherConfirmation,
+        setVoucherConfirmation,
         logout,
       }}
     >

@@ -45,7 +45,7 @@ export async function checkout(
     const existing = await stripe.checkout.sessions.retrieve(c.stripeId);
     return existing.url;
   }
-  const customerId = await customer(domain, user);
+  const customerId = user.guest ? undefined : await customer(domain, user);
   const expires = Math.min(
     Math.floor(Date.now() / 1000) + 24 * 3600,
     Math.floor(
@@ -62,16 +62,25 @@ export async function checkout(
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
-      customer: customerId,
+      ...(user.guest
+        ? {
+            customer_email: user.email,
+            payment_method_types: ["card" as const],
+          }
+        : { customer: customerId }),
       client_reference_id: c.id,
       metadata: { checkoutId: c.id },
       expires_at: expires,
       success_url: `${origin}/?checkout=${c.id}`,
       cancel_url: `${origin}/?cancelled=${c.id}`,
-      saved_payment_method_options: {
-        payment_method_save: "enabled",
-        payment_method_remove: "enabled",
-      },
+      ...(!user.guest
+        ? {
+            saved_payment_method_options: {
+              payment_method_save: "enabled",
+              payment_method_remove: "enabled",
+            },
+          }
+        : {}),
       line_items: [
         {
           quantity: 1,

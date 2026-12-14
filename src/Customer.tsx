@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { View, Pressable, ScrollView } from "react-native";
 import {
   Box,
@@ -12,9 +12,16 @@ import {
   Choice,
   Empty,
   Link,
+  Dialog,
+  ErrorText,
 } from "./ui";
 import { useApp } from "./context";
-import { money, type CartLine, type VerifiedVoucher } from "./types";
+import {
+  money,
+  emailValid,
+  type CartLine,
+  type VerifiedVoucher,
+} from "./types";
 import { VoucherCodeField } from "./VoucherCodeField";
 import { cleanOrderName, isOrderName } from "./order-name";
 import { MenuVariations } from "./MenuVariations";
@@ -24,8 +31,8 @@ import {
   cardPaymentsAllowed,
   cardPaymentsDisabledMessage,
 } from "./payment-policy";
-import { api, requestKey } from "./api";
-import { externalLink, openLink } from "./platform";
+import { api, requestKey, setSession } from "./api";
+import { externalLink, openLink, currentLocation } from "./platform";
 import { onlinePaymentsAvailable, cardsForCafe } from "./online-payments";
 import {
   cartVoucherBalance,
@@ -33,33 +40,60 @@ import {
   type CartPaymentChoice,
   type CartPaymentMethod,
 } from "./cart-payment";
+import { searchCafes, type Coordinates } from "./cafe-search";
+import PaymentFrame from "./PaymentFrame";
+import AccountInvitation from "./AccountInvitation";
+import CoffeeRewards from "./CoffeeRewards";
+import AppLogo from "./AppLogo";
+import { coffeeRewardDiscount, isCoffeeItem } from "./coffee-rewards";
+
 export function MyCafe() {
   const { data, nav, setStoreId } = useApp();
-  const cafes = data.stores.filter(
-    (store) => store.name.trim().toLowerCase() === "gordon",
+  const [query, setQuery] = useState("");
+  const [position, setPosition] = useState<Coordinates>();
+  const [locations, setLocations] = useState<(Coordinates & { id: string })[]>(
+    [],
   );
+  const [locationStatus, setLocationStatus] = useState(
+    "Finding cafes near you…",
+  );
+  useEffect(() => {
+    let active = true;
+    void currentLocation()
+      .then(async (coordinates) => {
+        if (!active) return;
+        setPosition(coordinates);
+        const mapped =
+          await api<(Coordinates & { id: string })[]>("/cafes/locations");
+        if (active) {
+          setLocations(mapped);
+          setLocationStatus(
+            mapped.length ? "" : "Search all cafes by name or suburb.",
+          );
+        }
+      })
+      .catch((error) => {
+        if (active) setLocationStatus(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const cafes = searchCafes(data.stores, query, position, locations);
   return (
     <Section>
+      <Field
+        label="Find a cafe"
+        placeholder="Search cafe name, address or suburb"
+        value={query}
+        onChange={setQuery}
+        autoComplete="off"
+      />
+      {!!locationStatus && (
+        <Small accessibilityLiveRegion="polite">{locationStatus}</Small>
+      )}
       <Row style={{ flexWrap: "wrap", gap: 16 }}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() =>
-            data.user ? nav("Generate vouchers") : nav("Sign up")
-          }
-          style={{
-            minHeight: 85,
-            flexBasis: 173,
-            flexGrow: 1,
-            backgroundColor: "#d9d9d9",
-            borderRadius: 10,
-            justifyContent: "center",
-            alignItems: "center",
-            padding: 16,
-          }}
-        >
-          <Copy style={{ fontWeight: "600" }}>Buy Vouchers</Copy>
-        </Pressable>
-        {cafes.map((s) => (
+        {cafes.map(({ store: s, distance }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={s.name}
@@ -81,11 +115,30 @@ export function MyCafe() {
             }}
           >
             <CafeButtonBackground uri={s.banner} />
-            <Copy style={{ fontWeight: "600" }}>{s.name}</Copy>
+            <Copy style={{ fontWeight: "600", fontSize: 20 }}>{s.name}</Copy>
+            {!!s.address && (
+              <Small style={{ textAlign: "center", color: "#000" }}>
+                {s.address}
+              </Small>
+            )}
+            {distance !== undefined && (
+              <Small style={{ color: "#000" }}>
+                {distance < 1
+                  ? `${Math.round(distance * 1000)} m`
+                  : `${distance.toFixed(1)} km`}{" "}
+                away
+              </Small>
+            )}
           </Pressable>
         ))}
       </Row>
-      {!cafes.length && <Empty>No cafes are available yet.</Empty>}
+      {!cafes.length && (
+        <Empty>
+          {query
+            ? "No cafes match your search."
+            : "No cafes are available yet."}
+        </Empty>
+      )}
     </Section>
   );
 }
@@ -101,9 +154,18 @@ export function CafeMenu() {
         uri={store?.banner}
         label={`${store?.name ?? "Cafe"} banner`}
       />
-      <Copy style={{ fontSize: 20, fontWeight: "600" }}>
-        {store?.name ?? "Cafe"}
-      </Copy>
+      <Row>
+        {!!store?.logo && (
+          <AppLogo
+            uri={store.logo}
+            label={`${store.name} logo`}
+            maxWidth={120}
+          />
+        )}
+        <Copy style={{ flex: 1, fontSize: 20, fontWeight: "600" }}>
+          {store?.name ?? "Cafe"}
+        </Copy>
+      </Row>
       {store?.address && (
         <Box style={{ gap: 0 }}>
           <Small>{store.address}</Small>
@@ -118,6 +180,7 @@ export function CafeMenu() {
           </Link>
         </Box>
       )}
+      <CoffeeRewards storeId={storeId} />
       <ScrollView
         horizontal
         accessibilityRole="tablist"
@@ -178,7 +241,7 @@ export function CafeMenu() {
         ))}
       {!menu.length && <Empty>The cafe is still preparing its menu.</Empty>}
       {cart.length > 0 && (
-        <Btn onPress={() => nav(data.user ? "View cart" : "Sign up")}>
+        <Btn onPress={() => nav("View cart")}>
           View Cart ({cart.reduce((s, l) => s + l.quantity, 0)})
         </Btn>
       )}
@@ -264,16 +327,7 @@ export function MenuItemScreen() {
           </Btn>
         </Row>
       </Box>
-      <Btn
-        onPress={() => {
-          if (!data.user) {
-            notice("Sign in before adding items to your cart.");
-            nav("Sign up");
-            return;
-          }
-          add();
-        }}
-      >
+      <Btn onPress={add}>
         Add to cart
         {selected.length > 0 && (
           <>
@@ -306,6 +360,11 @@ export function Cart() {
     ),
     [pending, setPending] = useState(""),
     [editIndex, setEditIndex] = useState<number | null>(null);
+  const guest = !data.user;
+  const [guestEmail, setGuestEmail] = useState(data.guestEmail ?? "");
+  const [cardModal, setCardModal] = useState(false);
+  const [cardUrl, setCardUrl] = useState("");
+  const [pendingRewardAmount, setPendingRewardAmount] = useState(0);
   const key = useRef(requestKey());
   const [nameChoice, setNameChoice] = useState<{
     userId: string;
@@ -321,7 +380,7 @@ export function Cart() {
   const [verifiedVoucher, setVerifiedVoucher] =
     useState<VerifiedVoucher | null>(null);
   const store = data.stores.find((s) => s.id === storeId);
-  let total = 0;
+  let subtotal = 0;
   const onlinePayments = onlinePaymentsAvailable(data, store);
   const savedCards = cardsForCafe(data.cards, store, data.testingModeAvailable);
   const [cardChoice, setCardChoice] = useState("");
@@ -331,9 +390,21 @@ export function Cart() {
     const item = data.menu.find((m) => m.id === line.itemId);
     const variants = item ? selectedVariations(item, line.selections) : [];
     const unit = variants.reduce((sum, v) => sum + v.amount, 0);
-    total += unit * line.quantity;
+    subtotal += unit * line.quantity;
     return { line, index, item, unit, variants };
   });
+  const rewards =
+    data.user?.role === "customer"
+      ? data.coffeeRewards?.find((p) => p.storeId === storeId)
+      : undefined;
+  const calculatedRewardAmount = coffeeRewardDiscount(
+    rows.map(({ line, item, unit }) => ({
+      unitAmount: unit,
+      quantity: line.quantity,
+      coffeeEligible: isCoffeeItem(item),
+    })),
+    rewards?.available ?? 0,
+  );
   const balance = cartVoucherBalance(
     data.vouchers,
     storeId,
@@ -343,35 +414,54 @@ export function Cart() {
     verifiedVoucher,
   );
   const allowCard = cardPaymentsAllowed(data.user);
-  const preferredPayment = allowCard
-    ? cartPaymentMethod(balance, storeId, paymentChoice)
-    : balance > 0
-      ? "voucher"
-      : null;
+  const preferredPayment = cartPaymentMethod(
+    balance,
+    storeId,
+    paymentChoice,
+    pending ? pendingRewardAmount : calculatedRewardAmount,
+  );
   const selectedPayment =
     preferredPayment !== "voucher" &&
+    preferredPayment !== "coffee-reward" &&
     (!onlinePayments ||
       !allowCard ||
-      (preferredPayment === "card" && !savedCard))
+      (preferredPayment === "card" && !guest && !savedCard))
       ? balance > 0
         ? "voucher"
         : null
       : preferredPayment;
+  const useCoffeeReward = selectedPayment === "coffee-reward";
+  const rewardAmount = pending
+    ? pendingRewardAmount
+    : useCoffeeReward
+      ? calculatedRewardAmount
+      : 0;
+  const total = subtotal - rewardAmount;
+  const showCoffeeReward =
+    (rewards?.available ?? 0) > 0 || (!!pending && pendingRewardAmount > 0);
   const useVoucher = selectedPayment === "voucher";
   const applied = useVoucher ? Math.min(total, balance) : 0;
   const remaining = total - applied;
   function selectPayment(method: CartPaymentMethod) {
     if (
       pending ||
+      (method === "coffee-reward" && calculatedRewardAmount <= 0) ||
       (method === "voucher" && balance <= 0) ||
-      (method !== "voucher" && (!allowCard || !onlinePayments)) ||
-      (method === "card" && !savedCard)
+      (method !== "voucher" &&
+        method !== "coffee-reward" &&
+        (!allowCard || !onlinePayments)) ||
+      (method === "card" && !guest && !savedCard)
     )
       return;
     setPaymentChoice({ storeId, method });
     key.current = requestKey();
+    if (guest && method === "card") {
+      setCardModal(true);
+      if (isOrderName(orderName) && emailValid(guestEmail.trim()))
+        void submit(true);
+    }
   }
-  async function submit() {
+  async function submit(forceCard = false) {
     await run(async () => {
       if (!cart.length) throw new Error("Your cart is empty.");
       for (const { item, line } of rows)
@@ -379,11 +469,15 @@ export function Cart() {
           throw new Error(
             `Select a variation for ${item.groups[0]?.name ?? "the first item group"} in ${item.subcategory}.`,
           );
-      if (!allowCard && remaining > 0)
+      const payingWithVoucher = !forceCard && useVoucher;
+      const amountDue = forceCard ? total : remaining;
+      const method = forceCard ? "card" : selectedPayment;
+      if (!allowCard && amountDue > 0)
         throw new Error(cardPaymentsDisabledMessage);
       if (
-        remaining > 0 &&
-        (selectedPayment === "card" || useVoucher) &&
+        !guest &&
+        amountDue > 0 &&
+        (method === "card" || payingWithVoucher || useCoffeeReward) &&
         !savedCard
       )
         throw new Error(
@@ -393,31 +487,43 @@ export function Cart() {
         throw new Error(
           "Enter a name using letters and spaces (maximum 20 characters).",
         );
+      if (guest) {
+        if (!emailValid(guestEmail.trim()))
+          throw new Error("Enter a valid email address for your receipt.");
+        const session = await api("/guest/start", { email: guestEmail });
+        if (session.token) await setSession(session.token);
+      }
       const r = await api(
         "/checkout",
         {
           type: "order",
+          useCoffeeReward: !forceCard && useCoffeeReward,
           orderName,
           storeId,
           lines: cart,
-          useVouchers: useVoucher,
-          ...(useVoucher && verifiedVoucher?.storeId === storeId
+          useVouchers: payingWithVoucher,
+          ...(payingWithVoucher && verifiedVoucher?.storeId === storeId
             ? { voucherCode: verifiedVoucher.code }
             : {}),
           payment:
-            selectedPayment === "apple-pay" || selectedPayment === "google-pay"
-              ? selectedPayment
-              : "card",
-          ...((selectedPayment === "card" || useVoucher) && savedCard
+            method === "apple-pay" || method === "google-pay" ? method : "card",
+          ...((selectedPayment === "card" || useVoucher || useCoffeeReward) &&
+          savedCard
             ? { savedCardId: savedCard.id }
             : {}),
         },
         { "Idempotency-Key": key.current },
       );
       if (r.url) {
+        setPendingRewardAmount(r.coffeeRewardAmount ?? 0);
         setPending(r.checkoutId);
-        await openLink(r.url);
+        await refresh();
+        if (r.embedded) {
+          setCardUrl(r.url);
+          setCardModal(true);
+        } else await openLink(r.url);
       } else {
+        setCardModal(false);
         setLastOrder(r.result);
         setCart([]);
         await refresh();
@@ -429,10 +535,17 @@ export function Cart() {
     await run(async () => {
       const r = await api(`/checkout/${pending}`);
       if (r.status === "fulfilled") {
+        setCardModal(false);
         setLastOrder(r.result);
         setCart([]);
         await refresh();
         nav("Payment successful");
+      } else if (r.status === "cancelled") {
+        setPending("");
+        setCardUrl("");
+        setCardModal(false);
+        key.current = requestKey();
+        await refresh();
       } else
         notice(
           "Your payment is still pending. Complete checkout or cancel it to release your vouchers.",
@@ -461,6 +574,27 @@ export function Cart() {
             />
             <Small>Required. Letters and spaces, up to 20 characters.</Small>
           </Box>
+          {guest && (
+            <Box style={{ gap: 8 }}>
+              <Field
+                label="Email for your receipt"
+                placeholder="you@example.com"
+                value={guestEmail}
+                editable={!pending}
+                onChange={(value) => {
+                  setGuestEmail(value);
+                  key.current = requestKey();
+                }}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+              />
+              <Small>
+                Checkout as a guest. No account or password is required to place
+                your order.
+              </Small>
+            </Box>
+          )}
           {rows.map(({ line, index, item, unit, variants }) => (
             <Box
               key={index}
@@ -593,6 +727,15 @@ export function Cart() {
             accessibilityRole="radiogroup"
             accessibilityLabel="Payment method"
           >
+            {showCoffeeReward && (
+              <Choice
+                selected={useCoffeeReward}
+                disabled={!!pending || calculatedRewardAmount <= 0}
+                onPress={() => selectPayment("coffee-reward")}
+              >
+                Use FREE coffee reward
+              </Choice>
+            )}
             <Choice
               selected={useVoucher}
               disabled={!!pending || balance <= 0}
@@ -603,7 +746,10 @@ export function Cart() {
             <Choice
               selected={selectedPayment === "card"}
               disabled={
-                !!pending || !allowCard || !onlinePayments || !savedCard
+                !!pending ||
+                !allowCard ||
+                !onlinePayments ||
+                (!guest && !savedCard)
               }
               onPress={() => selectPayment("card")}
             >
@@ -634,17 +780,24 @@ export function Cart() {
               Google Pay
             </Choice>
           </View>
+          {showCoffeeReward && !pending && calculatedRewardAmount <= 0 && (
+            <Small>
+              Add a coffee to your cart to use your free coffee reward.
+            </Small>
+          )}
           {!onlinePayments && (
             <Small>
               Online payments are inactive for this cafe. Card, Apple Pay and
               Google Pay are unavailable.
             </Small>
           )}
-          {!savedCard && (
+          {!guest && !savedCard && (
             <Small>Save a card in Payment method to enable Card payment.</Small>
           )}
           {!!savedCards.length &&
-            (selectedPayment === "card" || (useVoucher && remaining > 0)) && (
+            !guest &&
+            (selectedPayment === "card" ||
+              ((useVoucher || useCoffeeReward) && remaining > 0)) && (
               <Select
                 label="Saved card"
                 value={savedCard.id}
@@ -682,18 +835,26 @@ export function Cart() {
           </Row>
           {remaining > 0 && allowCard && (
             <>
-              {useVoucher && (
+              {(useVoucher || useCoffeeReward) && (
                 <Small>
-                  The remaining balance requires a saved card and active online
-                  payments.
+                  {guest
+                    ? "Enter card details securely to pay the remaining balance."
+                    : "The remaining balance requires a saved card and active online payments."}
                 </Small>
               )}
-              <Link disabled={!!pending} onPress={() => nav("Payment method")}>
-                Add or manage saved cards
-              </Link>
+              {!guest && (
+                <Link
+                  disabled={!!pending}
+                  onPress={() => nav("Payment method")}
+                >
+                  Add or manage saved cards
+                </Link>
+              )}
               <Small>
                 {onlinePayments
-                  ? "Available wallets and saved cards appear at secure checkout."
+                  ? guest
+                    ? "Enter your payment details at secure checkout. No card is saved."
+                    : "Available wallets and saved cards appear at secure checkout."
                   : "Card payments are not configured. An order can be placed using vouchers that cover the full total."}
               </Small>
             </>
@@ -701,8 +862,20 @@ export function Cart() {
           <Box>
             <Row>
               <Copy style={{ flex: 1 }}>Subtotal</Copy>
-              <Copy>{money(total, store?.currency)}</Copy>
+              <Copy>{money(subtotal, store?.currency)}</Copy>
             </Row>
+            {rewardAmount > 0 && (
+              <>
+                <Row>
+                  <Copy style={{ flex: 1 }}>Free coffee reward</Copy>
+                  <Copy>−{money(rewardAmount, store?.currency)}</Copy>
+                </Row>
+                <Small>
+                  Your free coffee reward is applied to the lowest priced coffee
+                  in this order.
+                </Small>
+              </>
+            )}
             {applied > 0 && (
               <Row>
                 <Copy style={{ flex: 1 }}>Vouchers</Copy>
@@ -718,6 +891,9 @@ export function Cart() {
           </Box>
           {pending ? (
             <>
+              {!!cardUrl && (
+                <Btn onPress={() => setCardModal(true)}>Enter card details</Btn>
+              )}
               <Btn onPress={() => void check()}>Check payment status</Btn>
               <Btn
                 outline
@@ -725,6 +901,7 @@ export function Cart() {
                   void run(async () => {
                     await api("/checkout/cancel", { id: pending });
                     setPending("");
+                    setCardUrl("");
                     key.current = requestKey();
                     await refresh();
                   }, "Checkout cancelled.")
@@ -737,11 +914,16 @@ export function Cart() {
             <Btn
               disabled={
                 !isOrderName(orderName) ||
+                (guest && !emailValid(guestEmail.trim())) ||
                 (remaining > 0 &&
                   (!onlinePayments ||
                     !allowCard ||
                     !selectedPayment ||
-                    ((selectedPayment === "card" || useVoucher) && !savedCard)))
+                    ((selectedPayment === "card" ||
+                      useVoucher ||
+                      useCoffeeReward) &&
+                      !guest &&
+                      !savedCard)))
               }
               onPress={() => void submit()}
             >
@@ -750,6 +932,52 @@ export function Cart() {
           )}
         </>
       )}
+      <Dialog
+        visible={cardModal}
+        title="Secure card payment"
+        onClose={() => setCardModal(false)}
+      >
+        {cardUrl ? (
+          <PaymentFrame
+            url={cardUrl}
+            checkoutId={pending}
+            onComplete={() => void check()}
+          />
+        ) : (
+          <>
+            <Copy>
+              Enter your order details, then add your card securely with the
+              cafe's payment provider.
+            </Copy>
+            <Field
+              label="Name for the order"
+              value={orderName}
+              maxLength={20}
+              onChange={(value) =>
+                setNameChoice({ userId, name: cleanOrderName(value) })
+              }
+            />
+            <Field
+              label="Email for your receipt"
+              value={guestEmail}
+              onChange={setGuestEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+            <Small>
+              Your card is used for this order and won't be saved to an account.
+            </Small>
+            <Btn
+              disabled={
+                !isOrderName(orderName) || !emailValid(guestEmail.trim())
+              }
+              onPress={() => void submit(true)}
+            >
+              Enter card details · {money(total, store?.currency)}
+            </Btn>
+          </>
+        )}
+      </Dialog>
     </Section>
   );
 }
@@ -781,6 +1009,9 @@ export function Success() {
               data.stores.find((s) => s.id === order.storeId)?.currency,
             )}
           </Copy>
+          {!!order.coffeeRewardAmount && (
+            <Small>Free coffee reward: {money(order.coffeeRewardAmount)}</Small>
+          )}
           {order.voucherAmount > 0 && (
             <Small>Paid with vouchers: {money(order.voucherAmount)}</Small>
           )}
@@ -788,9 +1019,50 @@ export function Success() {
         </Box>
       )}
       <Btn onPress={() => nav("My Cafe")}>Back to My Cafe</Btn>
-      <Btn outline onPress={() => nav("Order history")}>
-        Order history
-      </Btn>
+      {data.user ? (
+        <Btn outline onPress={() => nav("Order history")}>
+          Order history
+        </Btn>
+      ) : (
+        <AccountInvitation />
+      )}
+    </Section>
+  );
+}
+
+export function AccountCreated() {
+  const { data, nav } = useApp();
+  return (
+    <Section style={{ alignItems: "center", paddingVertical: 40, gap: 24 }}>
+      <Box
+        style={{
+          width: 80,
+          height: 80,
+          borderRadius: 40,
+          backgroundColor: "#e8f1e9",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Copy style={{ fontSize: 38, color: "#27623b" }}>✓</Copy>
+      </Box>
+      <Copy style={{ fontSize: 28, fontWeight: "700", textAlign: "center" }}>
+        You're part of the cafe crowd
+      </Copy>
+      <Copy style={{ textAlign: "center" }}>
+        Your account is ready. Your purchases are safely saved, and your next
+        coffee is only a few taps away.
+      </Copy>
+      <Small style={{ textAlign: "center" }}>
+        Sign in with {data.user?.email} and your new password next time.
+      </Small>
+      <Box style={{ width: "100%", gap: 12 }}>
+        <Btn onPress={() => nav("My Cafe")}>Explore cafes</Btn>
+        <Btn outline onPress={() => nav("Buy Vouchers")}>
+          Buy Vouchers
+        </Btn>
+        <Link onPress={() => nav("Profile")}>View my profile</Link>
+      </Box>
     </Section>
   );
 }

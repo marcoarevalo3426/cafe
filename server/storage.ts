@@ -17,6 +17,7 @@ export interface Otp {
   created: number;
 }
 export interface Session {
+  guest?: boolean;
   id: string;
   userId: string;
   expires: number;

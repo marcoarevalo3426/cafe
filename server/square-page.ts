@@ -3,6 +3,14 @@ function squareBrowserClient() {
   const config = JSON.parse(
     document.getElementById("payment-config")!.textContent!,
   );
+  const finish = () => {
+    if (window.parent !== window)
+      window.parent.postMessage(
+        { type: "cafe-payment", checkoutId: config.checkoutId },
+        location.origin,
+      );
+    else location.assign(config.returnUrl);
+  };
   const status = document.getElementById("status")!;
   const button = document.getElementById("submit") as HTMLButtonElement;
   const back = document.getElementById("back") as HTMLAnchorElement;
@@ -18,13 +26,14 @@ function squareBrowserClient() {
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || "Cancellation is still processing.");
-      location.assign(config.returnUrl);
+      finish();
     } catch (error) {
       status.textContent = (error as Error).message;
       cancel.disabled = false;
     }
   });
   back.href = config.returnUrl;
+  if (window.parent !== window) back.hidden = true;
   let instrument: any;
   let busy = false;
   const act = async () => {
@@ -78,8 +87,7 @@ function squareBrowserClient() {
         status.textContent =
           "Card saved successfully. Return to the app to view your saved cards.";
         button.hidden = true;
-      } else if (result.status === "fulfilled")
-        location.assign(config.returnUrl);
+      } else if (result.status === "fulfilled") finish();
       else {
         status.textContent =
           "Payment is processing. Return to the app to check its status.";
@@ -100,7 +108,7 @@ function squareBrowserClient() {
       );
       if (config.method === "card") {
         instrument = await payments.card();
-        if (config.purpose === "save")
+        if (config.purpose === "save" || config.guest)
           await instrument.attach("#card-container");
       } else {
         const request = payments.paymentRequest({
@@ -145,9 +153,11 @@ export function squarePage(config: Record<string, unknown>, nonce: string) {
       ? "Apple Pay"
       : config.method === "google-pay"
         ? "Google Pay"
-        : "Pay with saved card";
+        : config.guest
+          ? "Pay by card"
+          : "Pay with saved card";
   return {
-    csp: `default-src 'none'; script-src 'self' 'nonce-${nonce}' ${sdk} https://pay.google.com; frame-src ${sdk} https://pay.google.com; connect-src 'self' ${sdk} https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io https://pay.google.com; style-src 'unsafe-inline' ${sdk}; font-src https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net; img-src data: ${sdk} https://pay.google.com https://www.gstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
-    html: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><script src="${sdk}/v1/square.js" nonce="${nonce}"></script><style>body{font:16px Arial,sans-serif;max-width:440px;margin:40px auto;padding:20px;color:#111}button,a{display:block;padding:14px;border:1px solid #222;border-radius:8px;text-align:center;margin:16px 0;background:#000;color:white;text-decoration:none}button{width:100%;cursor:pointer}button:disabled{opacity:.4}label{display:block;margin:16px 0}input[type=text]{display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:8px;border:1px solid #888;border-radius:8px}#status{line-height:1.5}</style></head><body><h1>${title}</h1>${save ? '<label>Name on card<input id="cardholder" type="text" maxlength="120" autocomplete="cc-name"></label><div id="card-container"></div><label><input id="consent" type="checkbox"> I agree to save this card with Square for future cafe payments.</label>' : "<p>Complete payment using the method selected in the app.</p>"}<div id="wallet-container"></div><button id="submit" disabled>${save ? "Save card" : "Pay now"}</button>${save ? "" : '<button id="cancel">Cancel payment</button>'}<p id="status" role="status">Loading secure payment form…</p><a id="back">Return to app</a><script id="payment-config" type="application/json" nonce="${nonce}">${json}</script><script src="../client.js" nonce="${nonce}"></script></body></html>`,
+    csp: `default-src 'none'; script-src 'self' 'nonce-${nonce}' ${sdk} https://pay.google.com; frame-src ${sdk} https://pay.google.com; connect-src 'self' ${sdk} https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io https://pay.google.com; style-src 'unsafe-inline' ${sdk}; font-src https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net; img-src data: ${sdk} https://pay.google.com https://www.gstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`,
+    html: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><script src="${sdk}/v1/square.js" nonce="${nonce}"></script><style>body{font:16px Arial,sans-serif;max-width:440px;margin:40px auto;padding:20px;color:#111}button,a{display:block;padding:14px;border:1px solid #222;border-radius:8px;text-align:center;margin:16px 0;background:#000;color:white;text-decoration:none}button{width:100%;cursor:pointer}button:disabled{opacity:.4}label{display:block;margin:16px 0}input[type=text]{display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:8px;border:1px solid #888;border-radius:8px}#status{line-height:1.5}</style></head><body><h1>${title}</h1>${save ? '<label>Name on card<input id="cardholder" type="text" maxlength="120" autocomplete="cc-name"></label><div id="card-container"></div><label><input id="consent" type="checkbox"> I agree to save this card with Square for future cafe payments.</label>' : config.guest && config.method === "card" ? '<div id="card-container"></div><p>Your card details are securely processed by Square and are not saved.</p>' : "<p>Complete payment using the method selected in the app.</p>"}<div id="wallet-container"></div><button id="submit" disabled>${save ? "Save card" : "Pay now"}</button>${save ? "" : '<button id="cancel">Cancel payment</button>'}<p id="status" role="status">Loading secure payment form…</p><a id="back">Return to app</a><script id="payment-config" type="application/json" nonce="${nonce}">${json}</script><script src="../client.js" nonce="${nonce}"></script></body></html>`,
   };
 }

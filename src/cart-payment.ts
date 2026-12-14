@@ -1,6 +1,7 @@
 import type { Voucher, VerifiedVoucher } from "./types";
 
-export type CartPaymentMethod = "voucher" | "card" | "apple-pay" | "google-pay";
+export type CartPaymentMethod =
+  "coffee-reward" | "voucher" | "card" | "apple-pay" | "google-pay";
 export type CartPaymentChoice = { storeId: string; method: CartPaymentMethod };
 
 export function cartVoucherBalance(
@@ -11,9 +12,9 @@ export function cartVoucherBalance(
   now = Date.now(),
   verified?: VerifiedVoucher | null,
 ) {
-  if (!userEmail) return 0;
   const wallet = vouchers.filter(
     (v) =>
+      !!userEmail &&
       v.storeId === storeId &&
       v.email === userEmail &&
       v.balance > 0 &&
@@ -41,10 +42,12 @@ export function cartPaymentMethod(
   balance: number,
   storeId: string,
   choice: CartPaymentChoice | null = null,
+  rewardAmount = 0,
 ): CartPaymentMethod {
   if (
     choice?.storeId === storeId &&
-    (choice.method !== "voucher" || balance > 0)
+    (choice.method !== "voucher" || balance > 0) &&
+    (choice.method !== "coffee-reward" || rewardAmount > 0)
   )
     return choice.method;
   return balance > 0 ? "voucher" : "card";

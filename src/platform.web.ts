@@ -98,6 +98,7 @@ export async function exportJSON(data: unknown, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 500);
 }
 export const checkoutParams = () => ({
+  signIn: new URLSearchParams(location.search).get("signin") === "1",
   checkout: new URLSearchParams(location.search).get("checkout"),
   cancelled: new URLSearchParams(location.search).get("cancelled"),
 });
@@ -110,3 +111,22 @@ export const preferredStoreId = process.env.CAFE_STORE_ID ?? "";
 
 export const localTestingClient = () =>
   ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+
+export const currentLocation = () =>
+  new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
+    if (!navigator.geolocation)
+      return reject(
+        new Error(
+          "Location is unavailable. Search by cafe name or suburb instead.",
+        ),
+      );
+    navigator.geolocation.getCurrentPosition(
+      (p) =>
+        resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+      () =>
+        reject(
+          new Error("Location wasn't shared. You can still search all cafes."),
+        ),
+      { timeout: 10000, maximumAge: 300000, enableHighAccuracy: false },
+    );
+  });

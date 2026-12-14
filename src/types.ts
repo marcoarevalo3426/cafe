@@ -1,5 +1,6 @@
 export type Role = "owner" | "customer" | "admin";
 export interface User {
+  guest?: boolean;
   id: string;
   email: string;
   role?: Role;
@@ -16,6 +17,7 @@ export interface User {
   adminAccount?: boolean;
 }
 export interface Store {
+  coffeeRewardTarget?: number;
   id: string;
   ownerId: string;
   name: string;
@@ -64,11 +66,16 @@ export interface CartLine {
   note: string;
 }
 export interface OrderLine extends CartLine {
+  coffeeEligible?: boolean;
   name: string;
   description: string;
   unitAmount: number;
 }
 export interface Order {
+  coffeePurchased?: number;
+  coffeeRewardsRedeemed?: number;
+  coffeeRewardAmount?: number;
+  coffeeRewardCost?: number;
   id: string;
   storeId: string;
   userId: string;
@@ -115,8 +122,23 @@ export interface PendingVoucherPurchase {
   expiresAt: number;
   createdAt: number;
 }
+export interface VoucherPurchaseConfirmation {
+  checkoutId: string;
+  storeId: string;
+  quantity: number;
+  amount: number;
+  total: number;
+  currency: string;
+  email: string;
+  expiresAt: number;
+  pendingCash: boolean;
+  vouchers?: { code: string; balance: number; expiresAt: number }[];
+}
 export interface Bootstrap {
+  coffeeRewards?: CoffeeRewardProgress[];
   user: User | null;
+  guest?: boolean;
+  guestEmail?: string;
   appLogo?: string;
   accountRoles?: Role[];
   stores: Store[];
@@ -136,6 +158,15 @@ export interface Bootstrap {
   logs?: { id: string; message: string; createdAt: number }[];
   settings?: { subscriptionPrice: number; defaultLogo?: string };
   builds?: { id: string; storeId: string; name: string; createdAt: number }[];
+}
+export interface CoffeeRewardProgress {
+  storeId: string;
+  target: number;
+  purchased: number;
+  redeemed: number;
+  available: number;
+  stamps: number;
+  reserved: number;
 }
 export interface SavedCard {
   id: string;

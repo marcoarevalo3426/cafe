@@ -1,0 +1,8 @@
+Tool: built-in image generation tool, edit mode, transparent_background=true.
+Asset: coffee-cup-inverted-transparent.png
+
+Initial prompt:
+Use case: precise-object-edit. Edit target: the attached coffee cup and saucer icon. Invert ONLY the black and white colors of the foreground cup, handle and saucer: the black cup body, rim, right-hand handle and saucer become solid WHITE; the white oval coffee surface becomes solid BLACK; the white separation line around the cup base becomes BLACK. Preserve the exact original cup silhouette, curved right handle, proportions, perspective, framing and placement. The background must be genuinely transparent (alpha channel), with no colored backdrop, no black rectangle, no white rectangle and no checkerboard baked into the pixels. Keep the handle's hole transparent. Crisp flat black-and-white artwork, no steam, no text, no added objects, no gradients or shadows.
+
+Final refinement prompt:
+Use case: background-extraction / precise-object-edit. Edit this white coffee cup and saucer icon. REMOVE ALL the white/gray glow, halo, haze, shadow and background around the icon, including the glow inside the handle hole. Outside the exact hard silhouette must be completely transparent alpha=0. Preserve the solid white cup body, white rim, WHITE right-side handle, white saucer, black coffee oval, and black cup-base separation line. Preserve exact size, placement, silhouette and proportions. Flat two-color vector-style icon with crisp hard edges and no ambient glow. Do not make white areas transparent: the cup body, handle and saucer must remain opaque solid white. Handle hole must be transparent. No gradient, no shadow, no feathering, no background rectangle, no checkerboard image.

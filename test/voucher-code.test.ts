@@ -407,7 +407,7 @@ test("failed fulfillment rolls back new vouchers when reserved source credit is 
   assert.equal((await db.get<Checkout>("checkouts", c.id))!.status, "pending");
 });
 
-test("HTTP verification requires login and owner checkout can be funded by a verified code without card configuration", async (t) => {
+test("HTTP verification supports guests and owner checkout can be funded by a verified code without card configuration", async (t) => {
   const { db, d, owner, generation } = await setup(t);
   const server = createApp(d).listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
@@ -434,7 +434,7 @@ test("HTTP verification requires login and owner checkout can be funded by a ver
           "",
         )
       ).status,
-      401,
+      200,
     );
     const verification = await post("/vouchers/verify", {
       code: "bearer",

@@ -120,7 +120,10 @@ test("API account selection trusts the signed-in session and restricts Admin to 
       cookies = [];
       const login = await request("/auth/request", { email });
       assert.equal(login.status, 200);
-      assert.equal(login.body.user.role, undefined);
+      assert.equal(
+        login.body.user.role,
+        email === "ordinary@example.com" ? undefined : "admin",
+      );
       const bootstrap = await request("/bootstrap");
       const allowed = email !== "ordinary@example.com";
       assert.deepEqual(
@@ -129,7 +132,7 @@ test("API account selection trusts the signed-in session and restricts Admin to 
       );
       assert.equal(
         (await request("/admin", { action: "settings", price: 2900 })).status,
-        403,
+        allowed ? 200 : 403,
       );
       const selection = await request("/auth/role", {
         role: "admin",

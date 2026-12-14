@@ -5,6 +5,7 @@ import type {
   MenuItem,
   Order,
   PendingVoucherPurchase,
+  VoucherPurchaseConfirmation,
 } from "./types";
 export interface AppContextValue {
   data: Bootstrap;
@@ -23,6 +24,10 @@ export interface AppContextValue {
   setStoreId: (id: string) => void;
   lastOrder: Order | null;
   setLastOrder: (order: Order | null) => void;
+  voucherConfirmation: VoucherPurchaseConfirmation | null;
+  setVoucherConfirmation: (
+    purchase: VoucherPurchaseConfirmation | null,
+  ) => void;
   logout: () => Promise<void>;
 }
 export const AppContext = createContext<AppContextValue>(null!);

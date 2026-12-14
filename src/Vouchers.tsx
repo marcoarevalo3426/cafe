@@ -18,16 +18,20 @@ import {
   Line,
 } from "./ui";
 import { useApp } from "./context";
-import { api, requestKey } from "./api";
+import { api, requestKey, setSession } from "./api";
 import {
   money,
+  emailValid,
   validity,
   type Voucher,
   type PendingVoucherPurchase,
 } from "./types";
 import { openLink } from "./platform";
+import AccountInvitation from "./AccountInvitation";
+import PaymentFrame from "./PaymentFrame";
 import { cardPaymentsAllowed } from "./payment-policy";
 import { onlinePaymentsAvailable, cardsForCafe } from "./online-payments";
+type VoucherPaymentMethod = "card" | "apple-pay" | "google-pay" | "cash";
 export function Vouchers() {
   const { data, nav, run, refresh, reviewVoucherPurchase } = useApp();
   const role = data.user?.role;
@@ -440,14 +444,16 @@ export function Vouchers() {
 export function GenerateVouchers({
   purchase,
 }: { purchase?: PendingVoucherPurchase } = {}) {
-  const { data, nav, run, refresh, notice, storeId } = useApp();
+  const { data, nav, run, refresh, notice, storeId, setVoucherConfirmation } =
+    useApp();
+  const guest = !data.user;
+  const [guestEmail, setGuestEmail] = useState(data.guestEmail ?? "");
+  const [pending, setPending] = useState("");
+  const [paymentUrl, setPaymentUrl] = useState("");
+  const [paymentModal, setPaymentModal] = useState(false);
   const owner = data.user?.role === "owner" || data.user?.role === "admin";
   const customer = data.user?.role === "customer";
-  const cafeChoices = customer
-    ? data.stores.filter(
-        (store) => store.name.trim().toLowerCase() === "gordon",
-      )
-    : data.stores;
+  const cafeChoices = data.stores;
   const purchaseValidity = purchase ? new Date(purchase.expiresAt - 1) : null;
   const currentYear = new Date().getFullYear();
   const [step, setStep] = useState(purchase ? 1 : 0),
@@ -467,7 +473,7 @@ export function GenerateVouchers({
         purchaseValidity ? purchaseValidity.getUTCFullYear() : currentYear + 1,
       ),
     ),
-    [payment, setPayment] = useState<"card" | "cash">(
+    [payment, setPayment] = useState<VoucherPaymentMethod>(
       purchase ? "cash" : "card",
     ),
     [cashReceived, setCashReceived] = useState(false);
@@ -482,19 +488,27 @@ export function GenerateVouchers({
     (s) =>
       s.id ===
       (purchase?.storeId ??
-        (data.user?.role === "admin" || customer
+        (data.user?.role === "admin" || customer || guest
           ? adminStore
           : data.user?.storeId)),
   );
   const allowCard = cardPaymentsAllowed(data.user);
-  const selectedPayment = payment === "card" && !allowCard ? "cash" : payment;
   const onlinePayments = onlinePaymentsAvailable(data, store);
   const savedCard = cardsForCafe(
     data.cards,
     store,
     data.testingModeAvailable,
   )[0];
-  function choosePayment(next: "card" | "cash") {
+  function paymentAvailable(method: VoucherPaymentMethod) {
+    if (method === "cash") return true;
+    if (!allowCard || !onlinePayments) return false;
+    return method === "card"
+      ? guest || !!savedCard
+      : store?.paymentProvider === "square";
+  }
+  const selectedPayment = paymentAvailable(payment) ? payment : "cash";
+  function choosePayment(next: VoucherPaymentMethod) {
+    if (pending || !paymentAvailable(next)) return;
     if (next !== payment) setCashReceived(false);
     setPayment(next);
     key.current = requestKey();
@@ -527,13 +541,19 @@ export function GenerateVouchers({
       if (purchase) {
         await api("/vouchers/confirm-cash", { id: purchase.id, cashReceived });
         await refresh();
-        notice(
-          "Cash payment confirmed. Vouchers added to the customer's account.",
-        );
+        notice("Cash payment confirmed. Vouchers processed successfully.");
         nav(data.user?.role === "owner" ? "Orders" : "Vouchers");
         return;
       }
       validate();
+      if (guest) {
+        if (!emailValid(guestEmail.trim()))
+          throw new Error(
+            "Enter a valid email address for your vouchers and receipt.",
+          );
+        const session = await api("/guest/start", { email: guestEmail });
+        if (session.token) await setSession(session.token);
+      }
       const r = await api(
         "/checkout",
         {
@@ -547,37 +567,54 @@ export function GenerateVouchers({
           ...(selectedPayment === "card" && savedCard
             ? { savedCardId: savedCard.id }
             : {}),
-          ...(customer ? { cashAcknowledged: cashReceived } : { cashReceived }),
+          ...(customer || guest
+            ? { cashAcknowledged: cashReceived }
+            : { cashReceived }),
         },
         { "Idempotency-Key": key.current },
       );
       if (r.url) {
-        await openLink(r.url);
-        notice(
-          "Complete payment, then return to the app to view your vouchers.",
-        );
-      } else if (r.pendingCash) {
+        setPending(r.checkoutId);
         await refresh();
-        notice(
-          "Your voucher purchase is pending. Pay cash in store so the cafe can confirm payment.",
-        );
-        nav("Vouchers");
+        if (r.embedded) {
+          setPaymentUrl(r.url);
+          setPaymentModal(true);
+        } else await openLink(r.url);
       } else {
-        await refresh();
-        notice(`${r.result.voucherCount} vouchers generated successfully.`);
-        nav("Vouchers");
+        await showConfirmation(r.checkoutId);
       }
     });
+  }
+  async function showConfirmation(checkoutId: string) {
+    const checkout = await api(`/checkout/${checkoutId}`);
+    if (checkout.status === "fulfilled" || checkout.purchase?.pendingCash) {
+      setPaymentModal(false);
+      setVoucherConfirmation(checkout.purchase);
+      await refresh();
+      nav("Voucher confirmation");
+    } else if (checkout.status === "cancelled") {
+      setPending("");
+      setPaymentUrl("");
+      setPaymentModal(false);
+      key.current = requestKey();
+      notice("Payment cancelled. No vouchers were issued.");
+    } else
+      notice("Your payment is still processing. Check its status shortly.");
   }
   return (
     <Section style={{ gap: 32 }}>
       {step === 0 ? (
         <>
-          {(data.user?.role === "admin" || customer) && (
+          {(data.user?.role === "admin" || customer || guest) && (
             <Select
               label="Cafe"
               value={adminStore}
-              onChange={setAdminStore}
+              onChange={(id) => {
+                setAdminStore(id);
+                setCashReceived(false);
+                setPayment("card");
+                key.current = requestKey();
+              }}
               options={cafeChoices.map((s) => ({ value: s.id, label: s.name }))}
             />
           )}
@@ -679,12 +716,29 @@ export function GenerateVouchers({
             </Box>
           </Box>
           <Box style={{ gap: 8 }}>
-            <Small>ACCOUNT</Small>
-            <Copy>{purchase?.email ?? data.user?.email}</Copy>
+            <Small>{guest ? "DELIVERY EMAIL" : "ACCOUNT"}</Small>
+            {guest ? (
+              <Field
+                label="Email for your vouchers and receipt"
+                value={guestEmail}
+                onChange={(value) => {
+                  setGuestEmail(value);
+                  key.current = requestKey();
+                }}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                editable={!pending}
+              />
+            ) : (
+              <Copy>{purchase?.email ?? data.user?.email}</Copy>
+            )}
             <Small>
               {purchase
                 ? "Vouchers will be added to this customer's account after you confirm cash received."
-                : "New vouchers will be added to your account. You can share them with another email address."}
+                : guest
+                  ? "No account is needed. Your voucher codes will be sent to this email after payment is confirmed."
+                  : "New vouchers will be added to your account. You can share them with another email address."}
             </Small>
           </Box>
           <Box style={{ gap: 10 }}>
@@ -698,18 +752,27 @@ export function GenerateVouchers({
                 backgroundColor: "#e8e8e8",
               }}
             >
-              {!purchase && (
-                <Choice
-                  selected={selectedPayment === "card"}
-                  disabled={!allowCard || !onlinePayments || !savedCard}
-                  onPress={() => choosePayment("card")}
-                >
-                  Card / Apple Pay / Google Pay
-                </Choice>
-              )}
-              {(owner || customer) && (
+              {!purchase &&
+                (
+                  [
+                    ["card", "Card payment"],
+                    ["apple-pay", "Apple Pay"],
+                    ["google-pay", "Google Pay"],
+                  ] as const
+                ).map(([method, label]) => (
+                  <Choice
+                    key={method}
+                    selected={selectedPayment === method}
+                    disabled={!!pending || !paymentAvailable(method)}
+                    onPress={() => choosePayment(method)}
+                  >
+                    {label}
+                  </Choice>
+                ))}
+              {(owner || customer || guest) && (
                 <Choice
                   selected={selectedPayment === "cash"}
+                  disabled={!!pending}
                   onPress={() => choosePayment("cash")}
                 >
                   Cash in store
@@ -721,7 +784,7 @@ export function GenerateVouchers({
                 checked={cashReceived}
                 onPress={() => setCashReceived(!cashReceived)}
                 label={
-                  customer
+                  customer || guest
                     ? "I confirm I'll pay cash in store"
                     : "I confirm cash payment has been received"
                 }
@@ -729,18 +792,28 @@ export function GenerateVouchers({
             ) : (
               <Small>
                 {onlinePayments
-                  ? "Complete payment at secure checkout. Saved cards and eligible wallets will be available."
+                  ? selectedPayment === "apple-pay"
+                    ? "Complete payment securely with Apple Pay."
+                    : selectedPayment === "google-pay"
+                      ? "Complete payment securely with Google Pay."
+                      : "Complete your card payment at secure checkout."
                   : "Card payments require the payment provider configuration."}
               </Small>
             )}
           </Box>
+          {!purchase && !onlinePayments && (
+            <Small>
+              Online payments are inactive for this cafe. Card payment, Apple
+              Pay and Google Pay are unavailable.
+            </Small>
+          )}
           {!purchase && !allowCard && (
             <Small>
               Card, Apple Pay and Google Pay are disabled for your account.
               Choose cash in store.
             </Small>
           )}
-          {!purchase && (
+          {!purchase && !guest && (
             <Box style={{ gap: 8 }}>
               <Small>ADD PAYMENT METHOD</Small>
               <Btn
@@ -755,15 +828,166 @@ export function GenerateVouchers({
           <Btn
             style={{ width: 173, alignSelf: "flex-end" }}
             disabled={
+              !!pending ||
+              (guest && !emailValid(guestEmail.trim())) ||
               (selectedPayment === "cash" && !cashReceived) ||
-              (selectedPayment === "card" && (!onlinePayments || !savedCard))
+              !paymentAvailable(selectedPayment)
             }
             onPress={() => void submit()}
           >
             Submit
           </Btn>
+          {!!pending && (
+            <>
+              {!!paymentUrl && (
+                <Btn onPress={() => setPaymentModal(true)}>
+                  Enter payment details
+                </Btn>
+              )}
+              <Btn onPress={() => void run(() => showConfirmation(pending))}>
+                Check payment status
+              </Btn>
+              <Btn
+                outline
+                onPress={() =>
+                  void run(async () => {
+                    await api("/checkout/cancel", { id: pending });
+                    setPending("");
+                    setPaymentUrl("");
+                    setPaymentModal(false);
+                    key.current = requestKey();
+                    await refresh();
+                  })
+                }
+              >
+                Cancel payment
+              </Btn>
+            </>
+          )}
         </>
       )}
+      <Dialog
+        visible={paymentModal}
+        title="Secure voucher payment"
+        onClose={() => setPaymentModal(false)}
+      >
+        {!!paymentUrl && (
+          <PaymentFrame
+            url={paymentUrl}
+            checkoutId={pending}
+            onComplete={() => void run(() => showConfirmation(pending))}
+          />
+        )}
+      </Dialog>
+    </Section>
+  );
+}
+
+export function VoucherConfirmation() {
+  const {
+    data,
+    nav,
+    run,
+    voucherConfirmation: purchase,
+    setVoucherConfirmation,
+    refresh,
+  } = useApp();
+  if (!purchase)
+    return (
+      <Section>
+        <Empty>No voucher order to display.</Empty>
+        <Btn onPress={() => nav("Buy Vouchers")}>Buy Vouchers</Btn>
+      </Section>
+    );
+  const cafe = data.stores.find((s) => s.id === purchase.storeId);
+  return (
+    <Section style={{ gap: 24 }}>
+      <Box style={{ alignItems: "center", gap: 12 }}>
+        <Copy style={{ fontSize: 36 }}>✓</Copy>
+        <Copy style={{ fontSize: 24, fontWeight: "700", textAlign: "center" }}>
+          {purchase.pendingCash
+            ? "Your voucher order has been received"
+            : "Your vouchers are ready"}
+        </Copy>
+        <Copy style={{ textAlign: "center" }}>
+          {purchase.pendingCash
+            ? "Pay cash at the cafe. Your vouchers will be issued after the cafe confirms payment."
+            : purchase.vouchers?.length
+              ? "Thank you! Your voucher codes are below and will also be emailed to you."
+              : "Your vouchers have been added to your account. A receipt will be emailed to you."}
+        </Copy>
+      </Box>
+      <Box
+        style={{
+          padding: 24,
+          borderWidth: 1,
+          borderColor: "#ddd",
+          borderRadius: 12,
+          gap: 12,
+        }}
+      >
+        <Copy style={{ fontWeight: "700", fontSize: 20 }}>
+          {cafe?.name ?? "Cafe vouchers"}
+        </Copy>
+        <Copy>
+          {purchase.quantity} × {money(purchase.amount, purchase.currency)}{" "}
+          vouchers
+        </Copy>
+        <Copy style={{ fontWeight: "700" }}>
+          {purchase.pendingCash ? "Cash to pay" : "Total paid"}:{" "}
+          {money(purchase.total, purchase.currency)}
+        </Copy>
+        <Small>Valid until {validity(purchase.expiresAt)}</Small>
+        <Copy>Email: {purchase.email}</Copy>
+        <Small>Order #{purchase.checkoutId.slice(0, 8)}</Small>
+      </Box>
+      {!!purchase.vouchers?.length && (
+        <Box style={{ gap: 12 }}>
+          <Copy style={{ fontWeight: "700" }}>Your voucher codes</Copy>
+          {purchase.vouchers.map((v) => (
+            <Row
+              key={v.code}
+              style={{
+                borderWidth: 1,
+                borderColor: "#ddd",
+                borderRadius: 8,
+                padding: 16,
+              }}
+            >
+              <Copy
+                selectable
+                style={{ flex: 1, fontSize: 20, fontWeight: "700" }}
+              >
+                {v.code}
+              </Copy>
+              <Copy>{money(v.balance, purchase.currency)}</Copy>
+            </Row>
+          ))}
+          <Small>
+            Keep these codes private. Anyone with a code can spend its balance.
+          </Small>
+        </Box>
+      )}
+      {purchase.pendingCash && (
+        <Btn
+          onPress={() =>
+            void run(async () => {
+              const checkout = await api(`/checkout/${purchase.checkoutId}`);
+              if (checkout.purchase) setVoucherConfirmation(checkout.purchase);
+              await refresh();
+            })
+          }
+        >
+          Check payment status
+        </Btn>
+      )}
+      <Btn onPress={() => nav("My Cafe")}>Back to cafes</Btn>
+      {data.user && (
+        <Btn outline onPress={() => nav("Vouchers")}>
+          View my vouchers
+        </Btn>
+      )}
+      <AccountInvitation />
     </Section>
   );
 }

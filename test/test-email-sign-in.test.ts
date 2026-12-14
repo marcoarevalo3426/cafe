@@ -117,7 +117,7 @@ for (const production of [false, true]) {
         cookies = [];
         const login = await request("/auth/request", { email });
         assert.equal(login.status, 200);
-        assert.equal(login.body.user.role, undefined);
+        assert.equal(login.body.user.role, "admin");
         assert.deepEqual((await request("/bootstrap")).body.accountRoles, [
           "owner",
           "customer",

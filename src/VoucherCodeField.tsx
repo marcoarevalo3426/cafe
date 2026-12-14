@@ -15,7 +15,7 @@ export function VoucherCodeField({
   initialVoucher?: VerifiedVoucher | null;
   onVerified: (voucher: VerifiedVoucher | null) => void;
 }) {
-  const { refresh } = useApp();
+  const { refresh, data } = useApp();
   const [code, setCode] = useState(initialVoucher?.code ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,7 +81,9 @@ export function VoucherCodeField({
       {error && <ErrorText>{error}</ErrorText>}
       {verified && (
         <Small>
-          Voucher verified and added to your account:{" "}
+          {data.user
+            ? "Voucher verified and added to your account:"
+            : "Voucher verified for this order:"}{" "}
           {money(verified.balance, verified.currency)} available.
         </Small>
       )}

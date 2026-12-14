@@ -36,6 +36,7 @@ import {
   openLink,
 } from "./platform";
 import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
+import { coffeeRewardTarget, MAX_COFFEE_REWARD_TARGET } from "./coffee-rewards";
 import { BANNER_HELP } from "./cafe-banner";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
@@ -334,6 +335,9 @@ export function Settings() {
   const { data, run, refresh, notice, nav } = useApp();
   const u = data.user!;
   const store = data.stores.find((cafe) => cafe.id === u.storeId);
+  const [coffeeTarget, setCoffeeTarget] = useState(
+    String(coffeeRewardTarget(store?.coffeeRewardTarget)),
+  );
   const [orders, setOrders] = useState(u.orderNotifications),
     [announcements, setAnnouncements] = useState(u.announcements);
   return (
@@ -348,6 +352,51 @@ export function Settings() {
           </Small>
           <Btn outline onPress={() => nav("Payment integration")}>
             Modify payment integration
+          </Btn>
+        </Box>
+      )}
+      {u.role === "owner" && store && (
+        <Box
+          style={{
+            gap: 16,
+            borderWidth: 1,
+            borderColor: "#ddd",
+            borderRadius: 12,
+            padding: 20,
+          }}
+        >
+          <Copy style={{ fontWeight: "700", fontSize: 20 }}>
+            Coffee rewards
+          </Copy>
+          <Field
+            label="Coffees to buy before 1 free"
+            value={coffeeTarget}
+            onChange={(value) => setCoffeeTarget(value.replace(/[^0-9]/g, ""))}
+            keyboardType="number-pad"
+            maxLength={2}
+          />
+          <Small>
+            Default: buy 5 coffees, get 1 free. Choose 1–10. Customers see their
+            previous purchases and can choose Use FREE coffee reward in their
+            cart once they reach the target.
+          </Small>
+          <Btn
+            disabled={
+              !Number.isInteger(Number(coffeeTarget)) ||
+              Number(coffeeTarget) < 1 ||
+              Number(coffeeTarget) > MAX_COFFEE_REWARD_TARGET
+            }
+            onPress={() =>
+              void run(async () => {
+                await api(
+                  `/cafes/${encodeURIComponent(store.id)}/coffee-rewards`,
+                  { target: Number(coffeeTarget) },
+                );
+                await refresh();
+              }, "Coffee rewards updated.")
+            }
+          >
+            Save coffee rewards
           </Btn>
         </Box>
       )}
@@ -491,23 +540,16 @@ export function PaymentMethods() {
         </Box>
       ))}
       {!data.cards.length && <Small>No cards saved.</Small>}
-      <Btn
-        disabled={
-          !cardPaymentsAllowed(data.user) ||
-          (!testing &&
-            !data.paymentsEnabled &&
-            cafe?.paymentProvider !== "square")
-        }
-        onPress={() => (testing ? setTestForm(true) : addSecurely())}
-      >
-        Add Card
-      </Btn>
-      {testing && cafe?.paymentProvider === "square" && (
+      {testing && (
         <Btn
-          outline
           disabled={!cardPaymentsAllowed(data.user)}
-          onPress={addSecurely}
+          onPress={() => setTestForm(true)}
         >
+          Add Card
+        </Btn>
+      )}
+      {cafe?.paymentProvider === "square" && (
+        <Btn disabled={!cardPaymentsAllowed(data.user)} onPress={addSecurely}>
           Add card securely with Square
         </Btn>
       )}

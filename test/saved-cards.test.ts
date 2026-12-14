@@ -526,10 +526,7 @@ test("uncertain authorizations retry with the same idempotency key; cancellation
     (await post(started.path, { sourceId: "cnon:verified-two" })).status,
     503,
   );
-  assert.equal(
-    (await post(started.path, { cancel: true })).status,
-    200,
-  );
+  assert.equal((await post(started.path, { cancel: true })).status, 200);
   assert.equal(count.created, 2);
   assert.equal(count.captures, 1);
   assert.equal(count.cancels, 1);
@@ -570,4 +567,202 @@ test("online option availability requires explicit cafe activation and valid, ap
     ).length,
     0,
   );
+});
+
+test("guests pay with a one-time card through an embedded Square form without saving a card", async (t) => {
+  const { db, d, connect, post, get, formPath, orderBody, count } =
+    await setup(t);
+  await connect();
+  const guest = await d.startGuest("one-time-card@example.com");
+  const response = await post(
+    "/checkout",
+    orderBody,
+    guest.token,
+    "guest-card",
+  );
+  assert.equal(response.status, 200);
+  const started = await response.json();
+  assert.equal(started.embedded, true);
+  const form = await get(formPath(started.url), guest.token);
+  assert.equal(form.status, 200);
+  assert.equal(form.headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.match(
+    form.headers.get("content-security-policy")!,
+    /frame-ancestors 'self'/,
+  );
+  const html = await form.text();
+  assert.match(html, /card-container/);
+  assert.match(html, /not saved/);
+  assert.ok(!html.includes("mock-private-access-token"));
+  assert.equal(
+    (await post("/cards/setup", { storeId: orderBody.storeId }, guest.token))
+      .status,
+    401,
+  );
+  const paid = await post(
+    formPath(started.url),
+    { sourceId: "cnon:guest-one-time-source" },
+    guest.token,
+  );
+  assert.equal(paid.status, 200);
+  assert.equal((await paid.json()).status, "fulfilled");
+  assert.equal(count.captures, 1);
+  assert.equal((await db.list("savedCards")).length, 0);
+  assert.equal(
+    (await db.list("users")).some((u: any) => u.email === guest.user.email),
+    false,
+  );
+});
+
+test("guests buy vouchers by one-time Square card without creating an account, receive their codes, and can register after payment", async (t) => {
+  const { db, d, post, get, connect, formPath, count } = await setup(t);
+  await connect();
+  const guest = await d.startGuest("card-voucher-guest@example.com");
+  const body = {
+    type: "vouchers",
+    storeId: "demo-cafe",
+    quantity: 2,
+    amount: 1000,
+    month: 12,
+    year: new Date().getUTCFullYear() + 1,
+    payment: "card",
+  };
+  const started = await post(
+    "/checkout",
+    body,
+    guest.token,
+    "guest-vouchers-card",
+  );
+  assert.equal(started.status, 200);
+  const checkout = await started.json();
+  assert.equal(checkout.embedded, true);
+  assert.equal(
+    (await db.list<User>("users")).some((u) => u.email === guest.user.email),
+    false,
+  );
+  const paid = await post(
+    formPath(checkout.url),
+    { sourceId: "cnon:guest-voucher-payment" },
+    guest.token,
+  );
+  assert.equal(paid.status, 200);
+  const result = await paid.json();
+  assert.equal(result.status, "fulfilled");
+  assert.equal(result.result.voucherCount, 2);
+  assert.equal(result.result.vouchers.length, 2);
+  const purchase = await (
+    await get("/checkout/" + checkout.checkoutId, guest.token)
+  ).json();
+  assert.equal(purchase.purchase.pendingCash, false);
+  assert.equal(purchase.purchase.vouchers.length, 2);
+  const retry = await post(
+    "/checkout",
+    body,
+    guest.token,
+    "guest-vouchers-card",
+  );
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).result.vouchers.length, 2);
+  assert.equal(count.captures, 1);
+  const issued = (await db.list<Voucher>("vouchers")).filter(
+    (v) => v.email === guest.user.email,
+  );
+  assert.equal(issued.length, 2);
+  const receipt = (await db.list<any>("jobs")).find(
+    (j) => j.to === guest.user.email,
+  );
+  for (const v of issued) assert.ok(receipt.message.includes(v.code));
+  assert.equal((await db.list("savedCards")).length, 0);
+  const account = await post(
+    "/guest/register",
+    { password: "voucher guest password" },
+    guest.token,
+  );
+  assert.equal(account.status, 200);
+  assert.equal((await account.json()).user.role, "customer");
+});
+
+test("voucher Apple Pay and Google Pay are separate methods for guests and customers and do not require a saved card", async (t) => {
+  const { db, d, post, get, connect, formPath, customer, count } =
+    await setup(t);
+  await connect();
+  const guest = await d.startGuest("wallet-vouchers@example.com");
+  for (const [label, session] of [
+    ["guest", guest],
+    ["customer", customer],
+  ] as const) {
+    for (const method of ["apple-pay", "google-pay"] as const) {
+      const key = `voucher-${label}-${method}`;
+      const response = await post(
+        "/checkout",
+        {
+          type: "vouchers",
+          storeId: "demo-cafe",
+          quantity: 1,
+          amount: 1000,
+          month: 12,
+          year: new Date().getUTCFullYear() + 1,
+          payment: method,
+        },
+        session.token,
+        key,
+      );
+      assert.equal(response.status, 200);
+      const started = await response.json();
+      const html = await (
+        await get(formPath(started.url), session.token)
+      ).text();
+      assert.ok(html.includes(`"method":"${method}"`));
+      assert.ok(!html.includes('id="card-container"'));
+      const paid = await post(
+        formPath(started.url),
+        { sourceId: `wnon:${key}` },
+        session.token,
+      );
+      assert.equal(paid.status, 200);
+      assert.equal((await paid.json()).status, "fulfilled");
+      const state = await (
+        await get("/checkout/" + started.checkoutId, session.token)
+      ).json();
+      assert.equal(state.result.voucherCount, 1);
+    }
+  }
+  assert.equal(count.captures, 4);
+  assert.equal((await db.list("savedCards")).length, 0);
+});
+
+test("voucher electronic payments are rejected when the cafe has not enabled online payments while cash remains available", async (t) => {
+  const { db, d, post, connect, store, count } = await setup(t);
+  await connect();
+  const configured = (await db.get<Store>("stores", store.id))!;
+  await db.put("stores", { ...configured, onlinePaymentsEnabled: false });
+  const guest = await d.startGuest("offline-vouchers@example.com");
+  const body = {
+    type: "vouchers",
+    storeId: store.id,
+    quantity: 1,
+    amount: 1000,
+    month: 12,
+    year: new Date().getUTCFullYear() + 1,
+  };
+  for (const payment of ["card", "apple-pay", "google-pay"]) {
+    const response = await post(
+      "/checkout",
+      { ...body, payment },
+      guest.token,
+      `disabled-${payment}`,
+    );
+    assert.equal(response.status, 403);
+  }
+  assert.equal(count.captures, 0);
+  assert.equal((await db.list("vouchers")).length, 0);
+  const cash = await post(
+    "/checkout",
+    { ...body, payment: "cash", cashAcknowledged: true },
+    guest.token,
+    "offline-cash-vouchers",
+  );
+  assert.equal(cash.status, 200);
+  assert.equal((await cash.json()).pendingCash, true);
+  assert.equal((await db.list("vouchers")).length, 0);
 });

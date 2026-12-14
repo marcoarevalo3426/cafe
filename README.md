@@ -22,17 +22,19 @@ npm run dev
 
 Open <http://localhost:8080>. The API listens on port 4000.
 
-For quick local testing, click **Testing mode** and choose Customer or Cafe owner. To use a designated account, enter `marco.arevalo3426@gmail.com` or `marevalo@nepgroup.com` and click **Testing mode** to open Cafe Owner / Customer / Admin selection without an email code. The same button is available after sign-in. Local shortcuts require `DEV_DEMO=1`, a non-production API, and a direct loopback connection; their sessions cannot be used on public hosts. Email delivery is simulated locally.
+The app opens directly on the cafe homepage. Use the search field to find a cafe by name, address or suburb. Location permission enables approximate nearest-first ordering; search works if permission is declined. **Sign in** is at the bottom of the side navigation. The login page has no Testing mode button.
 
 | Demo role | Email |
 | --- | --- |
 | Cafe owner | owner@cafe.test |
 | Customer | customer@cafe.test |
-| Administrator | Enter either allowlisted email and click Testing mode, then choose Admin |
+| Administrator | Sign in with either designated administrator email |
 
 Use any new email to exercise registration and Customer/Cafe Owner selection. Administrator access remains restricted to the two designated emails. New owners receive their own empty cafe; the Gordon demo data belongs only to the demo owner.
 
-Local and public sign-in use email entry only: a valid email immediately starts a session without an emailed code. Existing accounts retain their profile and role; new emails continue to Customer/Cafe Owner selection. Both designated administrator accounts see Cafe Owner, Customer and Admin, with the active role scoped to each session. Disabled accounts remain blocked. This intentionally does not verify ownership of the entered email, so anyone who knows an account email can sign in as that account. Local Testing mode remains limited to the development demo. Profile email changes still require a verification code.
+Sign-in detects the existing account and opens the appropriate customer, owner or admin area. Accounts with a password must supply it; accounts without one keep email-only access. Both designated administrator accounts retain Switch account. Disabled accounts remain blocked. Profile email changes still require a verification code.
+
+Guests can browse and order without creating an account, using an email for the receipt. Entered voucher codes can fund the order without changing voucher ownership or exposing the associated account. Guest Card payment opens a secure modal for one-time Square payment when the cafe has enabled online payments. A completed guest order offers password-protected customer registration and a confirmation page. Anyone can also buy vouchers without an account; guest account creation is offered at the end of the order confirmation. Profile, the account voucher wallet, settings and saved-card management require an account. See [guest checkout details](docs/GUEST-CHECKOUT.md).
 
 Admin → Accounts lists email address, type and cafe name. Click an email address to open Account details, where the name, mobile number and other account settings can be edited. The Delete button is available only in the details of saved accounts, with a separate confirmation step; protected administrator accounts cannot be deleted. The `marevalo@nepgroup.com` account can be changed between Customer and Cafe Owner in the account editor while retaining Admin access. Switching back to Owner reuses its existing cafe instead of creating duplicates. Mobile numbers remain editable in the account modal. For owners, the Cafe store dropdown transfers the selected cafe to that account. The cafe retains its menus, orders, vouchers, banner, tier and payment configuration. Its previous owner loses access to that cafe and is linked to another cafe they own, or returns to account-role selection if none remain. Creating/promoting an owner with an existing cafe does not create an extra blank cafe.
 

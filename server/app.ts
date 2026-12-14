@@ -1,6 +1,6 @@
 import express from "express";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -60,6 +60,7 @@ export function createApp(
               imgSrc: ["'self'", "data:", "blob:"],
               connectSrc: ["'self'"],
               fontSrc: ["'self'", "data:"],
+              frameSrc: ["'self'"],
               frameAncestors: ["'none'"],
             },
           }
@@ -168,15 +169,25 @@ export function createApp(
       ?.slice(13);
     const sessionToken = bearer ?? cookie;
     res.locals.sessionToken = sessionToken;
-    res.locals.user =
+    const principal =
       sessionToken?.startsWith("testing_") && !testingAvailable(req)
         ? null
         : await d.authenticate(sessionToken);
+    res.locals.user = principal?.guest ? null : principal;
+    res.locals.guest = principal?.guest ? principal : null;
     next();
   });
   const auth = (req: any, res: any, next: any) => {
     if (!res.locals.user)
       return res.status(401).json({ error: "Please sign in to continue." });
+    next();
+  };
+  const checkoutAuth = (req: any, res: any, next: any) => {
+    res.locals.user ??= res.locals.guest;
+    if (!res.locals.user)
+      return res
+        .status(401)
+        .json({ error: "Enter your email to continue as a guest." });
     next();
   };
   const loginLimit = rateLimit({
@@ -212,8 +223,44 @@ export function createApp(
     respondSession(req, res, result);
   });
   app.post("/api/auth/request", loginLimit, async (req, res) => {
-    respondSession(req, res, await d.signInWithEmail(req.body.email));
+    if (
+      req.body.password === undefined &&
+      (await d.passwordRequired(req.body.email))
+    )
+      return res.json({ passwordRequired: true });
+    respondSession(
+      req,
+      res,
+      await d.signInWithEmail(req.body.email, req.body.password),
+    );
   });
+  app.post("/api/guest/start", loginLimit, async (req, res) => {
+    assert(!res.locals.user, "You are already signed in.", 409);
+    if (res.locals.guest?.email === email(req.body.email))
+      return res.json({ guest: true });
+    const result = await d.startGuest(req.body.email);
+    respondSession(req, res, result);
+  });
+  app.post("/api/guest/register", loginLimit, async (req, res) => {
+    assert(res.locals.guest, "Complete a guest order first.", 401);
+    respondSession(
+      req,
+      res,
+      await d.registerGuest(
+        res.locals.guest,
+        req.body.password,
+        origin + prefix,
+      ),
+    );
+  });
+  app.get(
+    "/api/cafes/locations",
+    rateLimit({ windowMs: 60000, limit: 10 }),
+    async (_req, res) => {
+      const { cafeLocations } = await import("./cafe-locations");
+      res.json(await cafeLocations(d.db));
+    },
+  );
   app.post("/api/auth/verify", loginLimit, async (req, res) => {
     const result = await d.verify(req.body.email, req.body.code);
     respondSession(req, res, result);
@@ -258,6 +305,8 @@ export function createApp(
     }
     res.json({
       ...result,
+      guest: !!res.locals.guest,
+      guestEmail: res.locals.guest?.email,
       paymentsEnabled: !!stripe,
       stores: await Promise.all(
         result.stores.map(async (store) => {
@@ -382,18 +431,21 @@ export function createApp(
   const voucherCodeLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 30,
-    keyGenerator: (_req, res) => res.locals.user.id,
+    keyGenerator: (req, res) =>
+      res.locals.user?.id ?? ipKeyGenerator(req.ip ?? "unknown"),
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { error: "Too many voucher attempts. Please try again later." },
   });
-  app.post("/api/vouchers/verify", auth, voucherCodeLimit, async (req, res) => {
+  app.post("/api/vouchers/verify", voucherCodeLimit, async (req, res) => {
     res.json(
-      await d.verifyVoucher(
-        res.locals.user,
-        req.body.code,
-        text(req.body.storeId),
-      ),
+      res.locals.user
+        ? await d.verifyVoucher(
+            res.locals.user,
+            req.body.code,
+            text(req.body.storeId),
+          )
+        : await d.guestVoucher(req.body.code, text(req.body.storeId)),
     );
   });
   app.post("/api/vouchers/delete", auth, async (req, res) => {
@@ -434,7 +486,7 @@ export function createApp(
   });
   app.post(
     "/api/checkout",
-    auth,
+    checkoutAuth,
     (req, res, next) => {
       if (req.body.voucherCode) return voucherCodeLimit(req, res, next);
       next();
@@ -453,7 +505,9 @@ export function createApp(
         );
       if (req.body.type === "vouchers")
         assert(
-          payment === "card" || payment === "cash" || payment === "voucher",
+          ["card", "apple-pay", "google-pay", "cash", "voucher"].includes(
+            payment,
+          ),
           "Choose one payment method.",
         );
       const key = text(req.headers["idempotency-key"], 100);
@@ -512,7 +566,12 @@ export function createApp(
             async () =>
               await d.fulfill(
                 c.id,
-                c.amount === 0 ? "voucher" : "cash in store",
+                c.amount === 0
+                  ? c.payload.coffeeRewardAmount > 0 &&
+                    c.payload.voucherAmount === 0
+                    ? "Coffee reward"
+                    : "voucher"
+                  : "cash in store",
               ),
           );
           return res.json({ result, checkoutId: c.id });
@@ -532,7 +591,11 @@ export function createApp(
         if (store.paymentProvider === "square" || c.square) {
           if (c.square && c.square.mode !== "direct") {
             const url = await square.start(c, origin + prefix);
-            return res.json({ url, checkoutId: c.id });
+            return res.json({
+              url,
+              checkoutId: c.id,
+              coffeeRewardAmount: c.payload.coffeeRewardAmount ?? 0,
+            });
           }
           const method =
             payment === "apple-pay" || payment === "google-pay"
@@ -572,7 +635,7 @@ export function createApp(
                     card.storeId === store.id,
                 )
               : undefined;
-          if (method === "card")
+          if (method === "card" && !user.guest)
             assert(
               saved,
               "Save a valid card for this cafe before choosing Card payment.",
@@ -586,7 +649,12 @@ export function createApp(
             method,
             saved?.id,
           );
-          return res.json({ url, checkoutId: c.id });
+          return res.json({
+            url,
+            checkoutId: c.id,
+            embedded: !!user.guest,
+            coffeeRewardAmount: c.payload.coffeeRewardAmount ?? 0,
+          });
         }
         assert(
           payment !== "apple-pay" && payment !== "google-pay",
@@ -595,7 +663,8 @@ export function createApp(
         );
         const savedCards = await getCards(user);
         assert(
-          savedCards.some((card) => card.id === req.body.savedCardId),
+          user.guest ||
+            savedCards.some((card) => card.id === req.body.savedCardId),
           "Save and select a card before choosing Card payment.",
           409,
         );
@@ -605,7 +674,11 @@ export function createApp(
           503,
         );
         const url = await checkout(d, c, user, origin + prefix);
-        res.json({ url, checkoutId: c.id });
+        res.json({
+          url,
+          checkoutId: c.id,
+          coffeeRewardAmount: c.payload.coffeeRewardAmount ?? 0,
+        });
       } catch (e) {
         // A timed-out Square request may have created a payable link. Keep its
         // voucher reservation until Square confirms payment or cancellation.
@@ -616,7 +689,7 @@ export function createApp(
       }
     },
   );
-  app.get("/api/checkout/:id", auth, async (req, res) => {
+  app.get("/api/checkout/:id", checkoutAuth, async (req, res) => {
     let c = await d.db.get<Checkout>("checkouts", String(req.params.id));
     assert(c && c.userId === res.locals.user.id, "Checkout not found.", 404);
     if (c.status === "pending" && c.square) c = await square.sync(c);
@@ -632,9 +705,31 @@ export function createApp(
       } else if (s.status === "expired")
         await d.db.atomic(async () => await d.cancelCheckout(c!.id));
     }
-    res.json({ status: c.status, result: c.result });
+    res.json({
+      status: c.status,
+      result: c.result,
+      ...(c.type === "vouchers"
+        ? {
+            purchase: {
+              checkoutId: c.id,
+              storeId: c.storeId,
+              quantity: c.payload.quantity,
+              amount: c.payload.amount,
+              total: c.payload.total ?? c.amount,
+              currency: c.currency.toUpperCase(),
+              email: c.payload.assignedEmail,
+              expiresAt: c.payload.expiresAt,
+              pendingCash:
+                c.status === "pending" && c.payload.cashPending === true,
+              ...(c.status === "fulfilled" && c.result?.vouchers
+                ? { vouchers: c.result.vouchers }
+                : {}),
+            },
+          }
+        : {}),
+    });
   });
-  app.post("/api/checkout/cancel", auth, async (req, res) => {
+  app.post("/api/checkout/cancel", checkoutAuth, async (req, res) => {
     const c = await d.db.get<Checkout>("checkouts", text(req.body.id));
     assert(c && c.userId === res.locals.user.id, "Checkout not found.", 404);
     if (c.square) {
@@ -671,6 +766,7 @@ export function createApp(
     res.setHeader("Content-Security-Policy", page.csp);
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.type("html").send(page.html);
   });
   app.post("/api/payments/form/:token", async (req, res) => {
@@ -776,6 +872,15 @@ export function createApp(
           onlinePaymentsEnabled: req.body.enabled,
         });
       }),
+    );
+  });
+  app.post("/api/cafes/:id/coffee-rewards", auth, async (req, res) => {
+    res.json(
+      await d.saveCoffeeRewards(
+        res.locals.user,
+        String(req.params.id),
+        req.body.target,
+      ),
     );
   });
   app.post("/api/admin", auth, async (req, res) => {
@@ -988,6 +1093,7 @@ export function createApp(
             "testingCards",
             "paymentForms",
             "paymentAttempts",
+            "coffeeLoyalty",
           ])
             for (const row of await d.db.list<any>(kind))
               if (storeIds.includes(row.storeId) || row.userId === target.id)
@@ -997,6 +1103,7 @@ export function createApp(
             await d.db.delete("stores", sid);
           }
           await d.logout(target);
+          await d.db.delete("passwords", target.id);
           await d.db.delete("users", target.id);
           return { ok: true };
         }

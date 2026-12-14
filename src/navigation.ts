@@ -1,0 +1,39 @@
+import type { Bootstrap } from "./types";
+export const homePage = (data: Pick<Bootstrap, "user">) =>
+  !data.user
+    ? "My Cafe"
+    : !data.user.role
+      ? "Sign up"
+      : data.user.role === "owner"
+        ? "Orders"
+        : data.user.role === "admin"
+          ? "Management"
+          : "My Cafe";
+export const publicPages = [
+  "Sign up",
+  "My Cafe",
+  "Cafe menu",
+  "Menu item",
+  "View cart",
+  "Buy Vouchers",
+  "Voucher confirmation",
+  "Payment successful",
+  "Account created",
+];
+export function navigationItems(data: Pick<Bootstrap, "user" | "vouchers">) {
+  if (!data.user) return ["My Cafe", "Buy Vouchers"];
+  const role = data.user.role;
+  const first =
+    role === "owner"
+      ? ["Orders", "Menu", "Profile"]
+      : role === "admin"
+        ? ["Management", "Profile"]
+        : ["My Cafe", "Order history", "Profile", "Payment method"];
+  return [
+    ...first,
+    ...(data.vouchers.length ? ["Vouchers"] : []),
+    "Buy Vouchers",
+    "Settings",
+    ...(role === "admin" ? [] : ["Send feedback"]),
+  ];
+}

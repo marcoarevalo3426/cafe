@@ -206,7 +206,7 @@ test("local Testing mode skips codes for designated emails, opens account choice
       email: "marevalo@nepgroup.com",
     });
     const localAccount = await localSignIn.json();
-    assert.equal(localAccount.user.role, undefined);
+    assert.equal(localAccount.user.role, "admin");
     assert.doesNotMatch(localAccount.token, /^testing_/);
     assert.equal(localAccount.developmentCode, undefined);
   } finally {
@@ -233,7 +233,7 @@ test("local sign-in recognizes existing emails without a code and preserves thei
   for (const [email, role] of [
     [" CUSTOMER@CAFE.TEST ", "customer"],
     ["owner@cafe.test", "owner"],
-    ["marevalo@nepgroup.com", undefined],
+    ["marevalo@nepgroup.com", "admin"],
   ] as const) {
     const response = await fetch(base + "/auth/request", {
       method: "POST",
@@ -382,7 +382,7 @@ test("public requests cannot expose Testing mode or reuse a local test session",
     });
     assert.equal(request.status, 200);
     assert.equal(request.data.user.email, "marevalo@nepgroup.com");
-    assert.equal(request.data.user.role, undefined);
+    assert.equal(request.data.user.role, "admin");
     assert.equal(request.data.developmentCode, undefined);
     assert.equal((await send("/auth/testing", { role: "admin" })).status, 404);
     assert.equal(

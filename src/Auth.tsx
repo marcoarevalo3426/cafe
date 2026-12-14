@@ -4,7 +4,6 @@ import { Copy, Card, Btn, Field, ErrorText, Small, Link } from "./ui";
 import { api, setSession } from "./api";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
-import TestingMode from "./TestingMode";
 import { accountChoices } from "./account-choices";
 import { APP_NAME } from "./brand";
 export default function Auth() {
@@ -14,7 +13,9 @@ export default function Auth() {
   );
   const [email, setEmail] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [password, setPassword] = useState(""),
+    [passwordRequired, setPasswordRequired] = useState(false);
   useEffect(() => {
     setStage(data.user ? "role" : "email");
   }, [data.user?.id]);
@@ -26,7 +27,14 @@ export default function Auth() {
     }
     setBusy(true);
     try {
-      const r = await api("/auth/request", { email });
+      const r = await api("/auth/request", {
+        email,
+        ...(passwordRequired ? { password } : {}),
+      });
+      if (r.passwordRequired) {
+        setPasswordRequired(true);
+        return;
+      }
       await completeSignIn(r);
     } catch (e) {
       setError((e as Error).message);
@@ -83,17 +91,30 @@ export default function Auth() {
             <Field
               label="Email"
               value={email}
-              onChange={setEmail}
+              onChange={(value) => {
+                setEmail(value);
+                setPassword("");
+                setPasswordRequired(false);
+              }}
               placeholder="you@example.com"
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
               onSubmitEditing={() => void send()}
             />
+            {passwordRequired && (
+              <Field
+                label="Password"
+                value={password}
+                onChange={setPassword}
+                secureTextEntry
+                autoComplete="current-password"
+                onSubmitEditing={() => void send()}
+              />
+            )}
             <Btn disabled={busy} onPress={() => void send()}>
               {busy ? "Please wait…" : "Sign in / Sign up"}
             </Btn>
-            <TestingMode email={email} />
             {error && <ErrorText>{error}</ErrorText>}
           </>
         ) : (
@@ -106,9 +127,6 @@ export default function Auth() {
                 {account.label}
               </Btn>
             ))}
-            {data.user && data.accountRoles?.includes("admin") && (
-              <TestingMode />
-            )}
             {data.user && <Link onPress={() => void run(logout)}>Log out</Link>}
           </>
         )}

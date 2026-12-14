@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024" role="img" aria-labelledby="title">
+  <title id="title">Black coffee cup and saucer with white coffee</title>
+  <path fill="#000" d="M551 633C460 649 412 672 412 697C412 746 568 785 760 785C952 785 1109 746 1109 697C1109 672 1015 649 959 633C939 663 922 687 906 706C889 728 875 739 851 743C803 753 697 752 655 742C633 738 614 727 598 709C581 690 565 659 551 633Z"/>
+  <path fill="#000" d="M493 346C493 304 611 270 756 270C902 270 1020 304 1020 346C1020 485 956 620 878 700C850 718 666 718 638 700C556 620 493 485 493 346Z"/>
+  <ellipse fill="#fff" cx="756" cy="353" rx="233" ry="46"/>
+</svg>

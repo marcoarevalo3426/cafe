@@ -282,7 +282,7 @@ export class SquarePayments {
         403,
       );
       await this.domain.requireCardPayments(
-        (await this.domain.db.get<User>("users", current.userId))!,
+        (await this.domain.account(current.userId))!,
       );
       const config = await this.config(current.storeId);
       assert(
@@ -549,6 +549,7 @@ export class SquarePayments {
     cardId?: string,
   ) {
     await this.domain.requireCardPayments(user);
+    assert(!user.guest || !!checkout, "Create an account to save cards.", 403);
     const token = randomBytes(32).toString("hex");
     await this.domain.db.atomic(async () => {
       const config = await this.config(storeId);
@@ -575,7 +576,7 @@ export class SquarePayments {
           "Online payments are inactive or this checkout has expired.",
           409,
         );
-        if (method === "card") {
+        if (method === "card" && !user.guest) {
           const saved = await this.domain.db.get<VaultCard>(
             "savedCards",
             cardId ?? "",
@@ -635,7 +636,7 @@ export class SquarePayments {
       "This payment form has expired. Return to the app and try again.",
       404,
     );
-    const user = await this.domain.db.get<User>("users", form.userId);
+    const user = await this.domain.account(form.userId);
     assert(user && !user.disabled, "Account unavailable.", 403);
     await this.domain.requireCardPayments(user);
     const c = form.checkoutId
@@ -672,6 +673,8 @@ export class SquarePayments {
         name: user.name,
         email: user.email,
         cardId: card?.providerId,
+        guest: !!user.guest,
+        checkoutId: c?.id,
         returnUrl: c
           ? `${form.returnUrl}/?checkout=${encodeURIComponent(c.id)}`
           : form.returnUrl,
@@ -801,7 +804,7 @@ export class SquarePayments {
       const card = form.cardId
         ? await this.domain.db.get<VaultCard>("savedCards", form.cardId)
         : undefined;
-      if (form.method === "card")
+      if (form.method === "card" && !user.guest)
         assert(
           card?.userId === user.id,
           "Save a card before choosing Card payment.",

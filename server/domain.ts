@@ -7,11 +7,28 @@ import {
 } from "node:crypto";
 import type { Storage, Otp, Session } from "./storage";
 import { verificationEmail } from "./verification-email";
+import { welcomeEmail } from "./welcome-email";
+import {
+  coffeeRewardTarget,
+  MAX_COFFEE_REWARD_TARGET,
+  isCoffeeItem,
+  purchasedCoffees,
+  coffeeRewardDiscount,
+} from "../src/coffee-rewards";
+import {
+  passwordRecord,
+  passwordMatches,
+  type PasswordRecord,
+} from "./passwords";
 import {
   testEmailSignInEnabled,
   emailVerificationExempt,
 } from "./test-email-sign-in";
-import { adminEmails, isAdminAccount } from "../src/allowed-accounts";
+import {
+  adminEmails,
+  isAdminAccount,
+  isAdminEmail,
+} from "../src/allowed-accounts";
 import { isOrderName } from "../src/order-name";
 import { variationIds } from "../src/menu-selections";
 import { customerCompanyProfile } from "./customer-profile";
@@ -104,6 +121,14 @@ export interface Checkout {
   result?: any;
   key: string;
 }
+interface CoffeeBalance {
+  id: string;
+  userId: string;
+  storeId: string;
+  purchased: number;
+  redeemed: number;
+  spent: number;
+}
 const templateNames: Record<string, string[]> = Object.fromEntries(
   prebuiltMenuCategories.map((category) => [
     category,
@@ -115,6 +140,68 @@ export class Domain {
     public db: Storage,
     public demo = false,
   ) {}
+  private async coffeeBalance(
+    userId: string,
+    store: Store,
+  ): Promise<CoffeeBalance> {
+    const key = `${store.id}:${userId}`;
+    const existing = await this.db.get<CoffeeBalance>("coffeeLoyalty", key);
+    if (existing) return existing;
+    const menu = await this.db.list<MenuItem>("menu");
+    const orders = (await this.db.list<Order>("orders")).filter(
+      (o) => o.userId === userId && o.storeId === store.id,
+    );
+    const balance = {
+      id: key,
+      userId,
+      storeId: store.id,
+      purchased: orders.reduce((n, o) => n + purchasedCoffees(o, menu), 0),
+      redeemed: orders.reduce((n, o) => n + (o.coffeeRewardsRedeemed ?? 0), 0),
+      spent: orders.reduce((n, o) => n + (o.coffeeRewardCost ?? 0), 0),
+    };
+    if (balance.purchased || balance.redeemed)
+      await this.db.put("coffeeLoyalty", balance);
+    return balance;
+  }
+  async coffeeProgress(userId: string, store: Store) {
+    return this.db.atomic(async () => {
+      const balance = await this.coffeeBalance(userId, store);
+      const reservations = (await this.db.list<Checkout>("checkouts")).filter(
+        (c) =>
+          c.userId === userId &&
+          c.storeId === store.id &&
+          c.status === "pending" &&
+          c.payload.coffeeRewardUsed,
+      );
+      const reservedCost = reservations.reduce(
+        (n, c) => n + (c.payload.coffeeRewardCost ?? 0),
+        0,
+      );
+      const credit = Math.max(
+        0,
+        balance.purchased - balance.spent - reservedCost,
+      );
+      const target = coffeeRewardTarget(store.coffeeRewardTarget);
+      return {
+        storeId: store.id,
+        target,
+        purchased: balance.purchased,
+        redeemed: balance.redeemed,
+        available: Math.floor(credit / target),
+        stamps: Math.min(target, credit),
+        reserved: reservations.length,
+      };
+    });
+  }
+  async saveCoffeeRewards(user: User, storeId: string, target: unknown) {
+    return this.db.atomic(async () => {
+      const store = await this.ownedStore(user, storeId);
+      return this.db.put("stores", {
+        ...store,
+        coffeeRewardTarget: integer(target, 1, MAX_COFFEE_REWARD_TARGET),
+      });
+    });
+  }
   async queue(
     type: Job["type"],
     to: string,
@@ -177,8 +264,129 @@ export class Domain {
     await this.consumeCode(address, code);
     return this.signIn(address);
   }
-  async signInWithEmail(raw: unknown) {
-    return this.signIn(email(raw));
+  async signInWithEmail(raw: unknown, password?: unknown) {
+    const address = email(raw);
+    const stored = (await this.db.list<User>("users")).find(
+      (u) => u.email === address,
+    );
+    const credentials =
+      stored && (await this.db.get<PasswordRecord>("passwords", stored.id));
+    if (credentials)
+      assert(
+        await passwordMatches(credentials, password),
+        "Incorrect email or password.",
+        403,
+      );
+    const session = await this.signIn(address);
+    if (isAdminAccount(session.user))
+      return {
+        ...session,
+        user: await this.chooseAccount(
+          session.user,
+          stored?.role ?? "admin",
+          session.token,
+        ),
+      };
+    return session;
+  }
+  async passwordRequired(raw: unknown) {
+    const address = email(raw);
+    const user = (await this.db.list<User>("users")).find(
+      (u) => u.email === address,
+    );
+    assert(!user?.disabled, "This account has been disabled.", 403);
+    return !!(user && (await this.db.get("passwords", user.id)));
+  }
+  async account(id: string) {
+    return (
+      (await this.db.get<User>("users", id)) ??
+      (await this.db.get<User>("guests", id))
+    );
+  }
+  async startGuest(raw: unknown) {
+    const address = email(raw);
+    return this.db.atomic(async () => {
+      const user: User = {
+        id: id(),
+        email: address,
+        guest: true,
+        role: "customer",
+        name: "",
+        phone: "",
+        orderNotifications: false,
+        announcements: false,
+      };
+      await this.db.put("guests", user);
+      const token = randomBytes(32).toString("hex");
+      await this.db.put<Session>("sessions", {
+        id: digest(token),
+        userId: user.id,
+        guest: true,
+        expires: Date.now() + 86400000,
+      });
+      return { token, user };
+    });
+  }
+  async registerGuest(
+    guest: User,
+    password: unknown,
+    appUrl = process.env.APP_ORIGIN ?? "http://localhost:8080",
+  ) {
+    const credentials = await passwordRecord(id(), password);
+    return this.db.atomic(async () => {
+      const stored = await this.db.get<User>("guests", guest.id);
+      assert(stored?.guest, "Please complete a guest order first.", 403);
+      assert(
+        !isAdminEmail(stored.email),
+        "Sign in to the existing staff account instead.",
+        409,
+      );
+      assert(
+        (await this.db.list<Checkout>("checkouts")).some(
+          (c) =>
+            c.userId === guest.id &&
+            (c.status === "fulfilled" ||
+              (c.type === "vouchers" &&
+                c.status === "pending" &&
+                c.payload.cashPending === true)),
+        ),
+        "Complete your order before creating an account.",
+        403,
+      );
+      assert(
+        !(await this.db.list<User>("users")).some(
+          (u) => u.email === stored.email,
+        ),
+        "An account already uses this email. Sign in to your existing account instead.",
+        409,
+      );
+      const { guest: _, ...profile } = stored;
+      const user = await this.db.put<User>("users", {
+        ...profile,
+        id: credentials.id,
+        role: "customer",
+      });
+      await this.db.put("passwords", credentials);
+      for (const kind of ["orders", "checkouts"]) {
+        for (const row of await this.db.list<any>(kind))
+          if (row.userId === guest.id)
+            await this.db.put(kind, { ...row, userId: user.id });
+      }
+      for (const session of await this.db.list<Session>("sessions"))
+        if (session.guest && session.userId === guest.id)
+          await this.db.delete("sessions", session.id);
+      await this.db.delete("guests", guest.id);
+      const welcome = welcomeEmail(user, appUrl);
+      await this.queue(
+        "email",
+        user.email,
+        welcome.subject,
+        welcome.message,
+        { kind: "account-welcome" },
+        welcome.html,
+      );
+      return this.createSession(user);
+    });
   }
   async signInForTesting(raw: unknown) {
     assert(testEmailSignInEnabled(), "Test email sign-in is unavailable.", 404);
@@ -363,9 +571,13 @@ export class Domain {
     const session = await this.db.get<Session>("sessions", digest(token));
     const user =
       session && session.expires > Date.now()
-        ? await this.db.get<User>("users", session.userId)
+        ? await this.db.get<User>(
+            session.guest ? "guests" : "users",
+            session.userId,
+          )
         : null;
     if (!user || user.disabled) return null;
+    if (user.guest) return user;
     if (session?.testEmailSignIn && !emailVerificationExempt(user.email))
       return null;
     if (isAdminAccount(user)) {
@@ -466,7 +678,8 @@ export class Domain {
   }
   require(user: User, roles: Role[]) {
     assert(
-      user.role &&
+      !user.guest &&
+        user.role &&
         roles.includes(user.role) &&
         (user.role !== "admin" || isAdminAccount(user)),
       "You do not have access to this action.",
@@ -737,6 +950,19 @@ export class Domain {
     );
     return voucher;
   }
+  async guestVoucher(raw: unknown, storeId: string): Promise<VerifiedVoucher> {
+    const voucher = await this.voucherByCode(raw, storeId);
+    const store = await this.db.get<Store>("stores", storeId);
+    assert(store, "Invalid voucher.");
+    return {
+      id: voucher.id,
+      code: voucher.code,
+      storeId,
+      balance: voucher.balance,
+      expiresAt: voucher.expiresAt,
+      currency: store.currency,
+    };
+  }
   async verifyVoucher(
     user: User,
     raw: unknown,
@@ -767,11 +993,17 @@ export class Domain {
     });
   }
   async generateDraft(user: User, body: any) {
-    this.require(user, ["owner", "admin", "customer"]);
-    const account = await this.db.get<User>("users", user.id);
+    const account = await this.account(user.id);
     assert(account && !account.disabled, "Account unavailable.", 403);
+    if (!account.guest) this.require(user, ["owner", "admin", "customer"]);
+    else
+      assert(
+        body.useVouchers !== true,
+        "Choose card or cash to buy vouchers.",
+        403,
+      );
     const store =
-      user.role === "customer"
+      account.guest || user.role === "customer"
         ? await this.db.get<Store>("stores", text(body.storeId))
         : await this.ownedStore(user, body.storeId);
     assert(store, "Cafe not found.", 404);
@@ -790,6 +1022,7 @@ export class Domain {
       amount,
       expiresAt,
       assignedEmail: account.email,
+      ...(account.guest ? { guestPurchase: true } : {}),
     };
     const total = quantity * amount;
     if (body.useVouchers === true) {
@@ -822,7 +1055,7 @@ export class Domain {
     );
   }
   async requireCardPayments(user: User) {
-    const stored = await this.db.get<User>("users", user.id);
+    const stored = await this.account(user.id);
     assert(
       cardPaymentsAllowed(stored ?? user),
       cardPaymentsDisabledMessage,
@@ -887,7 +1120,7 @@ export class Domain {
       "The cafe must confirm cash payment before vouchers are issued.",
       403,
     );
-    const user = await this.db.get<User>("users", c.userId);
+    const user = await this.account(c.userId);
     assert(user && !user.disabled, "Account unavailable.", 403);
     let result: any;
     if (c.type === "vouchers") {
@@ -919,12 +1152,44 @@ export class Domain {
         "email",
         assignedEmail,
         "Your Café voucher receipt",
-        `Receipt ${c.id}: ${vouchers.length} vouchers. Total ${c.currency.toUpperCase()} ${((c.payload.total ?? c.amount) / 100).toFixed(2)}. Voucher credit ${((c.payload.voucherAmount ?? 0) / 100).toFixed(2)}. Payment: ${payment}. Sign in to view your vouchers.`,
+        `Receipt ${c.id}: ${vouchers.length} vouchers. Total ${c.currency.toUpperCase()} ${((c.payload.total ?? c.amount) / 100).toFixed(2)}. Voucher credit ${((c.payload.voucherAmount ?? 0) / 100).toFixed(2)}. Payment: ${payment}.${c.payload.guestPurchase ? ` Voucher codes: ${vouchers.map((v) => v.code).join(", ")}. Keep these codes private.` : " Sign in to view your vouchers."}`,
       );
-      result = { voucherCount: vouchers.length, assignedEmail };
+      result = {
+        voucherCount: vouchers.length,
+        assignedEmail,
+        ...(c.payload.guestPurchase
+          ? {
+              vouchers: vouchers.map((v) => ({
+                code: v.code,
+                balance: v.balance,
+                expiresAt: v.expiresAt,
+              })),
+            }
+          : {}),
+      };
     } else {
       const p = c.payload;
+      const store = (await this.db.get<Store>("stores", c.storeId))!;
+      const coffeePurchased =
+        p.coffeePurchased ??
+        purchasedCoffees(
+          { storeId: c.storeId, lines: p.lines },
+          await this.db.list<MenuItem>("menu"),
+        );
+      if (!user.guest) {
+        const balance = await this.coffeeBalance(user.id, store);
+        await this.db.put("coffeeLoyalty", {
+          ...balance,
+          purchased: balance.purchased + coffeePurchased,
+          redeemed: balance.redeemed + (p.coffeeRewardUsed ?? 0),
+          spent: balance.spent + (p.coffeeRewardCost ?? 0),
+        });
+      }
       const order: Order = {
+        coffeePurchased,
+        coffeeRewardsRedeemed: p.coffeeRewardUsed ?? 0,
+        coffeeRewardAmount: p.coffeeRewardAmount ?? 0,
+        coffeeRewardCost: p.coffeeRewardCost ?? 0,
         id: id(),
         storeId: c.storeId,
         userId: c.userId,
@@ -938,8 +1203,10 @@ export class Domain {
       };
       await this.db.put("orders", order);
       if (isOrderName(p.orderName))
-        await this.db.put("users", { ...user, lastOrderName: p.orderName });
-      const store = (await this.db.get<Store>("stores", c.storeId))!;
+        await this.db.put(user.guest ? "guests" : "users", {
+          ...user,
+          lastOrderName: p.orderName,
+        });
       const owner = await this.db.get<User>("users", store.ownerId);
       if (owner?.orderNotifications)
         await this.queue(
@@ -1015,14 +1282,18 @@ export class Domain {
     await this.db.put("checkouts", { ...c, status: "cancelled" });
   }
   async orderDraft(user: User, body: any, key: string) {
+    return this.db.atomic(() => this.orderDraftAtomic(user, body, key));
+  }
+  private async orderDraftAtomic(user: User, body: any, key: string) {
     // Any signed-in account can buy from a cafe. Ordering does not grant
     // owner/admin permissions or depend on the current account selection.
-    const account = await this.db.get<User>("users", user.id);
+    const account = await this.account(user.id);
     assert(
       account && !account.disabled,
       "Please sign in to place an order.",
       401,
     );
+    const rewardsEligible = !account.guest && user.role === "customer";
     user = account;
     const existing = (await this.db.list<Checkout>("checkouts")).find(
       (c) => c.userId === user.id && c.key === key,
@@ -1032,6 +1303,8 @@ export class Domain {
       isOrderName(body.orderName),
       "Enter a name using letters and spaces (maximum 20 characters).",
     );
+    if (user.guest)
+      await this.db.put("guests", { ...user, name: body.orderName });
     const store = await this.db.get<Store>("stores", body.storeId);
     assert(store, "Cafe not found.", 404);
     assert(
@@ -1097,20 +1370,34 @@ export class Domain {
           name: item.subcategory,
           description: description.join(", "),
           unitAmount,
+          coffeeEligible: isCoffeeItem(item),
         };
       }),
     );
-    const total = lines.reduce(
+    const subtotal = lines.reduce(
       (s: number, l: any) => s + l.quantity * l.unitAmount,
       0,
     );
-    integer(total, 1, 10000000);
+    integer(subtotal, 1, 10000000);
+    const progress =
+      rewardsEligible && body.useCoffeeReward === true
+        ? await this.coffeeProgress(user.id, store)
+        : null;
+    const rewardAmount = coffeeRewardDiscount(lines, progress?.available ?? 0);
+    const rewardUsed = rewardAmount > 0 ? 1 : 0;
+    const coffeePurchased =
+      lines.reduce(
+        (n, l) => n + (l.coffeeEligible && l.unitAmount > 0 ? l.quantity : 0),
+        0,
+      ) - rewardUsed;
+    const total = subtotal - rewardAmount;
     let remaining = total;
     const allocations: { id: string; amount: number }[] = [];
     if (body.useVouchers) {
       const vouchers = (await this.db.list<Voucher>("vouchers"))
         .filter(
           (v) =>
+            !user.guest &&
             v.storeId === store.id &&
             v.email === user.email &&
             v.balance > 0 &&
@@ -1137,6 +1424,10 @@ export class Domain {
       store,
       {
         orderName: body.orderName,
+        coffeePurchased,
+        coffeeRewardUsed: rewardUsed,
+        coffeeRewardAmount: rewardAmount,
+        coffeeRewardCost: rewardUsed ? progress!.target : 0,
         lines,
         total,
         voucherAmount: total - remaining,
@@ -1324,6 +1615,7 @@ export class Domain {
         "savedCards",
         "paymentForms",
         "paymentAttempts",
+        "coffeeLoyalty",
       ])
         for (const row of await this.db.list<{ id: string; storeId?: string }>(
           kind,
@@ -1491,6 +1783,13 @@ export class Domain {
     }>("settings", "global")) ?? { subscriptionPrice: 2900 };
     return {
       user: { ...user, stripeCustomer: undefined },
+      ...(user.role === "customer"
+        ? {
+            coffeeRewards: await Promise.all(
+              allStores.map((store) => this.coffeeProgress(user.id, store)),
+            ),
+          }
+        : {}),
       appLogo: settings.defaultLogo ?? "",
       accountRoles: isAdminAccount(user) ? ["owner", "customer", "admin"] : [],
       stores,
