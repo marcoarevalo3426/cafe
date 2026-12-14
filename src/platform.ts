@@ -56,6 +56,40 @@ export const openLink = async (url: string) => {
   await Linking.openURL(url);
 };
 export const externalLink = openLink;
+export async function chooseBannerFile(): Promise<{
+  name: string;
+  data: string;
+} | null> {
+  const { BANNER_UPLOAD_BYTES } = await import("./cafe-banner");
+  const result = await DocumentPicker.getDocumentAsync({
+    type: ["image/webp", "image/jpeg", "image/heic", "image/heif", "image/png"],
+    copyToCacheDirectory: true,
+  });
+  if (result.canceled) return null;
+  const asset = result.assets[0];
+  const extension = asset.name.split(".").pop()?.toLowerCase();
+  const mime = (
+    {
+      webp: "webp",
+      jpeg: "jpeg",
+      jpg: "jpeg",
+      heic: "heic",
+      png: "png",
+    } as Record<string, string>
+  )[extension ?? ""];
+  if (!mime) throw new Error("Choose a WebP, JPEG, JPG, HEIC or PNG image.");
+  const file = new File(asset.uri);
+  try {
+    if (file.size > BANNER_UPLOAD_BYTES)
+      throw new Error("Choose a banner smaller than 4 MB.");
+    return {
+      name: asset.name,
+      data: `data:image/${mime};base64,${await file.base64()}`,
+    };
+  } finally {
+    if (file.exists) file.delete();
+  }
+}
 export async function chooseFile(
   accept: string,
 ): Promise<{ name: string; text: string; data: string } | null> {

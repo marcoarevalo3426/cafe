@@ -12,3 +12,6 @@ export const isAdminEmail = (value: unknown) =>
 // Admin-managed email changes retain privileges on the existing account ID.
 export const isAdminAccount = (user: Pick<User, "email" | "adminAccount">) =>
   isAdminEmail(user.email) || user.adminAccount === true;
+
+export const canChangeProtectedAccountType = (user: Pick<User, "email">) =>
+  user.email.trim().toLowerCase() === "marevalo@nepgroup.com";

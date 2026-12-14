@@ -9,12 +9,14 @@ export function MenuVariations({
   onChange,
   currency,
   disabled = false,
+  required = true,
 }: {
   group: MenuGroup;
   selection: string | string[] | undefined;
   onChange: (ids: string[]) => void;
   currency?: string;
   disabled?: boolean;
+  required?: boolean;
 }) {
   const ids = variationIds(selection);
   const selected = group.variations.filter((variation) =>
@@ -24,9 +26,9 @@ export function MenuVariations({
   return (
     <Box style={{ backgroundColor: "#e8e8e8", padding: 16 }}>
       <Row>
-        <Copy style={{ flex: 1, fontWeight: "600" }}>
-          {group.name.toUpperCase()}
-        </Copy>
+        <Box style={{ flex: 1, gap: 0 }}>
+          <Copy style={{ fontWeight: "600" }}>{group.name.toUpperCase()}</Copy>
+        </Box>
         {selected.length > 0 && (
           <Copy style={{ fontWeight: "600" }}>{money(total, currency)}</Copy>
         )}
@@ -40,7 +42,9 @@ export function MenuVariations({
             outline={!ids.includes(variation.id)}
             disabled={disabled}
             onPress={() =>
-              onChange(selectVariation(group, selection, variation.id))
+              onChange(
+                selectVariation(group, selection, variation.id, required),
+              )
             }
           >
             {variation.name}

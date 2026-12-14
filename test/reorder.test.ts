@@ -63,12 +63,12 @@ test("reorder skips removed items, unavailable choices, newly required choices a
       {
         ...item,
         groups: [
-          ...item.groups,
           {
             id: "milk",
             name: "Milk",
             variations: [{ id: "oat", name: "Oat", amount: 50 }],
           },
+          ...item.groups,
         ],
       },
     ],
@@ -80,6 +80,20 @@ test("reorder skips removed items, unavailable choices, newly required choices a
       unavailable: ["Coffee"],
     });
   }
+});
+
+test("reorder accepts newly added optional groups without selecting or charging for them", () => {
+  const optional = {
+    id: "milk",
+    name: "Milk",
+    variations: [{ id: "oat", name: "Oat", amount: 50 }],
+  };
+  const result = reorderCart(order, [
+    { ...item, groups: [...item.groups, optional] },
+  ]);
+  assert.deepEqual(result.unavailable, []);
+  assert.deepEqual(result.lines[0].selections, { size: "large" });
+  assert.deepEqual(result.lines[0].quantity, 2);
 });
 
 test("reorder retains available lines and removes obsolete option groups", () => {

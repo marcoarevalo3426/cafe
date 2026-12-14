@@ -105,7 +105,7 @@ async function main() {
       await new Promise((resolve) => setTimeout(resolve, (timeout + 1) * 1000));
       assert(
         !(await target.list<any>("checkouts")).some(
-          (c) => c.status === "pending" && c.stripeId,
+          (c) => c.status === "pending" && (c.stripeId || c.square),
         ),
         "Resolve online provider payments before replacing test data.",
       );

@@ -11,12 +11,27 @@ export function selectVariation(
   group: MenuGroup,
   selection: string | string[] | undefined,
   variationId: string,
+  required = true,
 ): string[] {
-  if (group.allowMultiple !== true) return [variationId];
   const ids = variationIds(selection);
+  if (group.allowMultiple !== true)
+    return !required && ids.includes(variationId) ? [] : [variationId];
   return ids.includes(variationId)
     ? ids.filter((id) => id !== variationId)
     : [...ids, variationId];
+}
+
+export function hasRequiredVariation(
+  item: MenuItem,
+  selections: CartLine["selections"],
+) {
+  const first = item.groups[0];
+  return (
+    !!first &&
+    first.variations.some((variation) =>
+      variationIds(selections[first.id]).includes(variation.id),
+    )
+  );
 }
 
 export function selectedVariations(

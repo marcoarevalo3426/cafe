@@ -23,8 +23,20 @@ export interface Store {
   phone: string;
   currency: string;
   logo: string;
+  banner?: string;
   tier: "free" | "paid";
   subscription: string;
+  onlinePaymentsEnabled?: boolean;
+  onlinePaymentsAvailable?: boolean;
+  paymentProvider?: "square";
+  paymentEnvironment?: "sandbox" | "production";
+}
+export interface SquareIntegrationStatus {
+  environment: "sandbox" | "production";
+  locationId: string;
+  applicationId: string;
+  configured: boolean;
+  locationName?: string;
 }
 export interface Variation {
   id: string;
@@ -118,18 +130,23 @@ export interface Bootstrap {
   testEmailSignInAvailable?: boolean;
   paymentsEnabled: boolean;
   paymentWarning?: string;
-  cards: {
-    id: string;
-    brand: string;
-    last4: string;
-    exp_month: number;
-    exp_year: number;
-  }[];
+  cards: SavedCard[];
   feedback?: Feedback[];
   users?: User[];
   logs?: { id: string; message: string; createdAt: number }[];
   settings?: { subscriptionPrice: number; defaultLogo?: string };
   builds?: { id: string; storeId: string; name: string; createdAt: number }[];
+}
+export interface SavedCard {
+  id: string;
+  brand: string;
+  last4: string;
+  exp_month: number;
+  exp_year: number;
+  name?: string;
+  storeId?: string;
+  provider?: "stripe" | "square" | "testing";
+  usable?: boolean;
 }
 export const emailValid = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;

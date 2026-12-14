@@ -1,5 +1,12 @@
 import React, { useState } from "react";
-import { View, Pressable, Image, Platform, Switch } from "react-native";
+import {
+  View,
+  Pressable,
+  Image,
+  Platform,
+  Switch,
+  ScrollView,
+} from "react-native";
 import {
   Box,
   Row,
@@ -13,6 +20,7 @@ import {
   Asset,
   Link,
   Choice,
+  Check,
 } from "./ui";
 import { useApp } from "./context";
 import { api } from "./api";
@@ -20,7 +28,15 @@ import {
   cardPaymentsAllowed,
   cardPaymentsDisabledMessage,
 } from "./payment-policy";
-import { chooseFile, enablePush, checkUpdate, openLink } from "./platform";
+import {
+  chooseFile,
+  chooseBannerFile,
+  enablePush,
+  checkUpdate,
+  openLink,
+} from "./platform";
+import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
+import { BANNER_HELP } from "./cafe-banner";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
@@ -35,6 +51,8 @@ export function Profile() {
     [address, setAddress] = useState(s?.address ?? ""),
     [currency, setCurrency] = useState(s?.currency ?? "AUD"),
     [logo, setLogo] = useState(s?.logo ?? ""),
+    [banner, setBanner] = useState(s?.banner ?? ""),
+    [bannerDetails, setBannerDetails] = useState(""),
     [newEmail, setNewEmail] = useState(""),
     [emailCode, setEmailCode] = useState(""),
     [emailStage, setEmailStage] = useState(false);
@@ -98,6 +116,67 @@ export function Profile() {
                 Upload logo
               </Btn>
               {logo && <Link onPress={() => setLogo("")}>Remove logo</Link>}
+              <Box>
+                <Copy style={{ fontWeight: "600" }}>Cafe banner</Copy>
+                <Small>{BANNER_HELP}</Small>
+                {!!banner && (
+                  <>
+                    <CafeBanner uri={banner} label="Banner preview" />
+                    <Small>Cafe button preview</Small>
+                    <View
+                      style={{
+                        minHeight: 85,
+                        borderRadius: 10,
+                        overflow: "hidden",
+                        backgroundColor: "#d9d9d9",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 16,
+                      }}
+                    >
+                      <CafeButtonBackground uri={banner} />
+                      <Copy style={{ fontWeight: "600" }}>
+                        {storeName || "Your cafe"}
+                      </Copy>
+                    </View>
+                  </>
+                )}
+                {!!bannerDetails && <Small>{bannerDetails}</Small>}
+                <Btn
+                  outline
+                  onPress={() =>
+                    void run(async () => {
+                      const file = await chooseBannerFile();
+                      if (!file) return;
+                      const prepared = await api<{
+                        image: string;
+                        width: number;
+                        height: number;
+                        bytes: number;
+                        originalBytes: number;
+                      }>("/profile/banner/prepare", { image: file.data });
+                      setBanner(prepared.image);
+                      setBannerDetails(
+                        `${prepared.width} × ${prepared.height}px · ${(prepared.bytes / 1024).toFixed(1)} KB (original ${(prepared.originalBytes / 1024).toFixed(1)} KB). Preview only until you select Update.`,
+                      );
+                    })
+                  }
+                >
+                  Upload banner
+                </Btn>
+                {!!banner && (
+                  <Link
+                    onPress={() => {
+                      setBanner("");
+                      setBannerDetails(
+                        "Banner will be removed when you select Update.",
+                      );
+                    }}
+                  >
+                    Remove banner
+                  </Link>
+                )}
+              </Box>
             </>
           )}
           <Field
@@ -113,7 +192,7 @@ export function Profile() {
                   name,
                   phone,
                   ...(u.role === "owner"
-                    ? { storeName, address, currency, logo }
+                    ? { storeName, address, currency, logo, banner }
                     : {}),
                   ...(u.role === "customer" ? { companyName } : {}),
                 });
@@ -124,7 +203,14 @@ export function Profile() {
           >
             Update
           </Btn>
-          <Btn outline onPress={() => setEditing(false)}>
+          <Btn
+            outline
+            onPress={() => {
+              setBanner(s?.banner ?? "");
+              setBannerDetails("");
+              setEditing(false);
+            }}
+          >
             Cancel
           </Btn>
         </>
@@ -151,6 +237,12 @@ export function Profile() {
                   source={{ uri: s.logo }}
                   style={{ width: 80, height: 80 }}
                 />
+              )}
+              {!!s.banner && (
+                <Box>
+                  <Copy style={{ fontWeight: "700" }}>Cafe banner:</Copy>
+                  <CafeBanner uri={s.banner} />
+                </Box>
               )}
             </>
           )}
@@ -239,12 +331,26 @@ export function Profile() {
   );
 }
 export function Settings() {
-  const { data, run, refresh, notice } = useApp();
+  const { data, run, refresh, notice, nav } = useApp();
   const u = data.user!;
+  const store = data.stores.find((cafe) => cafe.id === u.storeId);
   const [orders, setOrders] = useState(u.orderNotifications),
     [announcements, setAnnouncements] = useState(u.announcements);
   return (
     <Section>
+      {u.role === "owner" && store && (
+        <Box>
+          <Copy style={{ fontWeight: "700" }}>Cafe payments</Copy>
+          <Small>
+            {store.onlinePaymentsEnabled
+              ? "Online payments active"
+              : "Online payments inactive"}
+          </Small>
+          <Btn outline onPress={() => nav("Payment integration")}>
+            Modify payment integration
+          </Btn>
+        </Box>
+      )}
       <Row>
         <Box style={{ flex: 1 }}>
           <Copy>Order notifications</Copy>
@@ -319,15 +425,40 @@ export function Settings() {
   );
 }
 export function PaymentMethods() {
-  const { data, run, refresh, notice } = useApp();
+  const { data, run, refresh, storeId } = useApp();
   const [remove, setRemove] = useState("");
+  const [cafeId, setCafeId] = useState(storeId || data.stores[0]?.id || "");
+  const [testForm, setTestForm] = useState(false);
+  const [name, setName] = useState(data.user?.name ?? "");
+  const [brand, setBrand] = useState("visa");
+  const [month, setMonth] = useState("12");
+  const [year, setYear] = useState(String(new Date().getFullYear() + 3));
+  const [consent, setConsent] = useState(false);
+  const testing = data.testingModeAvailable === true;
+  const cafe = data.stores.find((store) => store.id === cafeId);
+  const addSecurely = () =>
+    void run(async () => {
+      const result = await api("/cards/setup", { storeId: cafeId });
+      await openLink(result.url);
+    });
   return (
     <Section>
       <Copy>Saved payment methods</Copy>
       {data.paymentWarning && <Small>{data.paymentWarning}</Small>}
-      {data.cards.map((c) => (
+      {!!data.stores.length && (
+        <Select
+          label="Cafe for saved cards"
+          value={cafeId}
+          onChange={setCafeId}
+          options={data.stores.map((store) => ({
+            value: store.id,
+            label: store.name,
+          }))}
+        />
+      )}
+      {data.cards.map((card) => (
         <Box
-          key={c.id}
+          key={card.id}
           style={{
             borderWidth: 1,
             borderColor: "#b3b3b3",
@@ -336,46 +467,56 @@ export function PaymentMethods() {
           }}
         >
           <Copy style={{ fontWeight: "600" }}>
-            {c.brand.toUpperCase()} •••• {c.last4}
+            {card.brand.toUpperCase()} •••• {card.last4}
           </Copy>
+          {!!card.name && <Copy>{card.name}</Copy>}
           <Small>
-            Valid {String(c.exp_month).padStart(2, "0")}/{c.exp_year}
+            Valid {String(card.exp_month).padStart(2, "0")}/{card.exp_year}
           </Small>
-          <Row>
-            <Link
-              disabled={!cardPaymentsAllowed(data.user)}
-              onPress={() =>
-                void run(async () => {
-                  const r = await api("/cards/setup", {});
-                  await openLink(r.url);
-                })
-              }
-            >
-              Modify card
-            </Link>
-            <Link onPress={() => setRemove(c.id)}>Delete card</Link>
-          </Row>
+          {card.provider === "testing" && (
+            <Small>Local test card · cannot charge real money</Small>
+          )}
+          {!!card.storeId && (
+            <Small>
+              {data.stores.find((store) => store.id === card.storeId)?.name ??
+                "Cafe"}
+            </Small>
+          )}
+          {card.usable === false && (
+            <Small>
+              This card is unavailable for the cafe's current integration.
+            </Small>
+          )}
+          <Link onPress={() => setRemove(card.id)}>Delete card</Link>
         </Box>
       ))}
       {!data.cards.length && <Small>No cards saved.</Small>}
       <Btn
-        disabled={!data.paymentsEnabled || !cardPaymentsAllowed(data.user)}
-        onPress={() =>
-          void run(async () => {
-            const r = await api("/cards/setup", {});
-            await openLink(r.url);
-            notice("Save your card at secure checkout, then return here.");
-          })
+        disabled={
+          !cardPaymentsAllowed(data.user) ||
+          (!testing &&
+            !data.paymentsEnabled &&
+            cafe?.paymentProvider !== "square")
         }
+        onPress={() => (testing ? setTestForm(true) : addSecurely())}
       >
         Add Card
       </Btn>
+      {testing && cafe?.paymentProvider === "square" && (
+        <Btn
+          outline
+          disabled={!cardPaymentsAllowed(data.user)}
+          onPress={addSecurely}
+        >
+          Add card securely with Square
+        </Btn>
+      )}
       <Small>
         {!cardPaymentsAllowed(data.user)
           ? cardPaymentsDisabledMessage
-          : data.paymentsEnabled
-            ? "Enter the name on card, card number, expiry, and CVC at secure checkout. You can save the card for future orders. To change card details, save a replacement and delete the old card."
-            : "Card payments need the payment provider configuration before a card can be added."}
+          : testing
+            ? "Local testing lets you save example cards without entering real card numbers or security codes. Real cards are saved securely with the payment provider."
+            : "Card numbers and security codes are entered in the payment provider's secure form. The app keeps only masked card details and a provider reference. Saving a card does not activate online payments for a cafe."}
       </Small>
       <Btn
         outline
@@ -383,6 +524,75 @@ export function PaymentMethods() {
       >
         Refresh saved cards
       </Btn>
+      <Dialog
+        visible={testForm}
+        title="Save a test card"
+        onClose={() => setTestForm(false)}
+      >
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ gap: 16 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Small>
+            Local testing only. These example cards cannot be used for real
+            payments.
+          </Small>
+          <Field
+            label="Name on card"
+            value={name}
+            onChange={setName}
+            maxLength={120}
+          />
+          <Select
+            label="Test card"
+            value={brand}
+            onChange={setBrand}
+            options={[
+              { value: "visa", label: "Visa •••• 4242" },
+              { value: "mastercard", label: "Mastercard •••• 4444" },
+            ]}
+          />
+          <Field
+            label="Expiry month"
+            value={month}
+            onChange={(value) => setMonth(value.replace(/[^0-9]/g, ""))}
+            maxLength={2}
+            keyboardType="number-pad"
+          />
+          <Field
+            label="Expiry year"
+            value={year}
+            onChange={(value) => setYear(value.replace(/[^0-9]/g, ""))}
+            maxLength={4}
+            keyboardType="number-pad"
+          />
+          <Check
+            checked={consent}
+            onPress={() => setConsent(!consent)}
+            label="Save this test card to my account"
+          />
+          <Btn
+            disabled={!consent || !name.trim()}
+            onPress={() =>
+              void run(async () => {
+                await api("/cards/testing", {
+                  name,
+                  brand,
+                  exp_month: Number(month),
+                  exp_year: Number(year),
+                  consent,
+                });
+                await refresh();
+                setTestForm(false);
+                setConsent(false);
+              }, "Test card saved.")
+            }
+          >
+            Save card
+          </Btn>
+        </ScrollView>
+      </Dialog>
       <Dialog
         visible={!!remove}
         title="Delete card?"

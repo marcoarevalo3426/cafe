@@ -11,24 +11,39 @@ import {
   text,
   integer,
   id,
-  admins,
   type Checkout,
 } from "./domain";
 import { checkout, stripe, customer, getCards } from "./integrations";
 import { isLocalTestingRequest } from "./local-testing";
 import { emailConfiguration } from "./email";
-import { testEmailSignInEnabled } from "./test-email-sign-in";
+import {
+  testEmailSignInEnabled,
+  emailVerificationExempt,
+} from "./test-email-sign-in";
 import { normalizeBasePath } from "../src/paths";
-import { isAdminAccount } from "../src/allowed-accounts";
-import type { User, Store, Voucher } from "../src/types";
+import {
+  isAdminAccount,
+  canChangeProtectedAccountType,
+} from "../src/allowed-accounts";
+import { SquarePayments } from "./square";
+import { squarePage, squareClientScript } from "./square-page";
+import { saveTestingCard, testingCards } from "./testing-cards";
+import type { User, Store, Voucher, SavedCard } from "../src/types";
 export function createApp(
   d: Domain,
   {
     origin = "http://localhost:8080",
     production = false,
     basePath = process.env.APP_BASE_PATH ?? "",
-  }: { origin?: string; production?: boolean; basePath?: string } = {},
+    squarePayments,
+  }: {
+    origin?: string;
+    production?: boolean;
+    basePath?: string;
+    squarePayments?: SquarePayments;
+  } = {},
 ) {
+  const square = squarePayments ?? new SquarePayments(d);
   const prefix = normalizeBasePath(basePath);
   const app = express();
   const testingAvailable = (req: express.Request) =>
@@ -110,6 +125,7 @@ export function createApp(
   // Parse before asynchronous middleware: Lambda's synthetic request already has
   // a Buffer body and can otherwise appear complete before body-parser runs.
   // The Stripe route above must retain its raw body for signature verification.
+  app.use("/api/profile/banner/prepare", express.json({ limit: "6mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use(
     "/api",
@@ -207,7 +223,7 @@ export function createApp(
         return;
       }
     }
-    if (testEmailSignInEnabled() && admins.has(email(req.body.email))) {
+    if (emailVerificationExempt(email(req.body.email))) {
       respondSession(req, res, await d.signInForTesting(req.body.email));
       return;
     }
@@ -241,10 +257,21 @@ export function createApp(
   });
   app.get("/api/bootstrap", async (req, res) => {
     const result = await d.bootstrap(res.locals.user);
-    let cards: Awaited<ReturnType<typeof getCards>> = [];
+    let cards: SavedCard[] = [];
     let paymentWarning: string | undefined;
     try {
-      cards = res.locals.user ? await getCards(res.locals.user) : [];
+      cards = res.locals.user
+        ? [
+            ...(await getCards(res.locals.user)).map((card) => ({
+              ...card,
+              provider: "stripe" as const,
+            })),
+            ...(await square.cards(res.locals.user)),
+            ...(testingAvailable(req)
+              ? await testingCards(d, res.locals.user)
+              : []),
+          ]
+        : [];
     } catch {
       paymentWarning =
         "Saved cards are temporarily unavailable. Please try again.";
@@ -252,6 +279,23 @@ export function createApp(
     res.json({
       ...result,
       paymentsEnabled: !!stripe,
+      stores: await Promise.all(
+        result.stores.map(async (store) => {
+          const connection =
+            store.paymentProvider === "square"
+              ? await square.status(store.id)
+              : null;
+          return {
+            ...store,
+            ...(connection
+              ? { paymentEnvironment: connection.environment }
+              : {}),
+            onlinePaymentsAvailable:
+              store.onlinePaymentsEnabled === true &&
+              (connection ? connection.configured : !!stripe),
+          };
+        }),
+      ),
       cards,
       paymentWarning,
       testingModeAvailable: testingAvailable(req),
@@ -285,6 +329,22 @@ export function createApp(
     );
     res.json({ ok: true });
   });
+  app.post(
+    "/api/profile/banner/prepare",
+    auth,
+    rateLimit({
+      windowMs: 60000,
+      limit: 10,
+      standardHeaders: "draft-8",
+      legacyHeaders: false,
+    }),
+    async (req, res) => {
+      d.require(res.locals.user, ["owner"]);
+      await d.ownedStore(res.locals.user);
+      const { prepareCafeBanner } = await import("./cafe-banner");
+      res.json(await prepareCafeBanner(req.body.image));
+    },
+  );
   app.post("/api/profile", auth, async (req, res) =>
     res.json(
       await d.db.atomic(
@@ -406,6 +466,12 @@ export function createApp(
         req.body.type === "vouchers" && req.body.payment === undefined
           ? "card"
           : req.body.payment;
+      if (req.body.type === "order")
+        assert(
+          payment === undefined ||
+            ["card", "apple-pay", "google-pay"].includes(payment),
+          "Choose one payment method.",
+        );
       if (req.body.type === "vouchers")
         assert(
           payment === "card" || payment === "cash" || payment === "voucher",
@@ -448,6 +514,11 @@ export function createApp(
       assert(c.status === "pending", "This checkout has expired.", 409);
       if (c.type === "vouchers" && c.payload.cashPending === true)
         return res.json({ pendingCash: true, checkoutId: c.id });
+      assert(
+        !c.square || payment !== "cash",
+        "Cancel the existing Square checkout before changing payment methods.",
+        409,
+      );
       if (c.amount === 0 || payment === "cash") {
         try {
           assert(
@@ -473,6 +544,82 @@ export function createApp(
       }
       try {
         await d.requireCardPayments(user);
+        const store = await d.db.get<Store>("stores", c.storeId);
+        assert(
+          store && (c.square || store.onlinePaymentsEnabled === true),
+          "Online payments are disabled for this cafe. Use vouchers or cash where available.",
+          403,
+        );
+        if (store.paymentProvider === "square" || c.square) {
+          if (c.square && c.square.mode !== "direct") {
+            const url = await square.start(c, origin + prefix);
+            return res.json({ url, checkoutId: c.id });
+          }
+          const method =
+            payment === "apple-pay" || payment === "google-pay"
+              ? payment
+              : "card";
+          const localCard =
+            testingAvailable(req) &&
+            method === "card" &&
+            typeof req.body.savedCardId === "string"
+              ? (await testingCards(d, user)).find(
+                  (card) => card.id === req.body.savedCardId,
+                )
+              : undefined;
+          if (localCard) {
+            assert(
+              Date.UTC(localCard.exp_year, localCard.exp_month, 1) > Date.now(),
+              "The saved test card has expired.",
+              409,
+            );
+            assert(
+              (await square.status(store.id)).environment === "sandbox",
+              "Test cards cannot be used for production payments.",
+              403,
+            );
+            const result = await d.fulfill(
+              c.id,
+              "Local test card · no money charged",
+            );
+            return res.json({ result, checkoutId: c.id });
+          }
+          const saved =
+            method === "card"
+              ? (await square.cards(user)).find(
+                  (card) =>
+                    card.usable &&
+                    card.id === req.body.savedCardId &&
+                    card.storeId === store.id,
+                )
+              : undefined;
+          if (method === "card")
+            assert(
+              saved,
+              "Save a valid card for this cafe before choosing Card payment.",
+              409,
+            );
+          const url = await square.openForm(
+            user,
+            c.storeId,
+            origin + prefix,
+            c,
+            method,
+            saved?.id,
+          );
+          return res.json({ url, checkoutId: c.id });
+        }
+        assert(
+          payment !== "apple-pay" && payment !== "google-pay",
+          "Set up Square for separate Apple Pay and Google Pay payments.",
+          503,
+        );
+        const savedCards = await getCards(user);
+        assert(
+          savedCards.some((card) => card.id === req.body.savedCardId),
+          "Save and select a card before choosing Card payment.",
+          409,
+        );
         assert(
           stripe,
           "Card payments have not been configured. Choose vouchers or contact the cafe.",
@@ -481,7 +628,11 @@ export function createApp(
         const url = await checkout(d, c, user, origin + prefix);
         res.json({ url, checkoutId: c.id });
       } catch (e) {
-        await d.db.atomic(async () => await d.cancelCheckout(c.id));
+        // A timed-out Square request may have created a payable link. Keep its
+        // voucher reservation until Square confirms payment or cancellation.
+        const current = await d.db.get<Checkout>("checkouts", c.id);
+        if (!current?.square)
+          await d.db.atomic(async () => await d.cancelCheckout(c.id));
         throw e;
       }
     },
@@ -489,6 +640,7 @@ export function createApp(
   app.get("/api/checkout/:id", auth, async (req, res) => {
     let c = await d.db.get<Checkout>("checkouts", String(req.params.id));
     assert(c && c.userId === res.locals.user.id, "Checkout not found.", 404);
+    if (c.status === "pending" && c.square) c = await square.sync(c);
     if (c.status === "pending" && c.stripeId && stripe) {
       const s = await stripe.checkout.sessions.retrieve(c.stripeId);
       if (s.payment_status === "paid") {
@@ -506,6 +658,10 @@ export function createApp(
   app.post("/api/checkout/cancel", auth, async (req, res) => {
     const c = await d.db.get<Checkout>("checkouts", text(req.body.id));
     assert(c && c.userId === res.locals.user.id, "Checkout not found.", 404);
+    if (c.square) {
+      await square.cancel(c);
+      return res.json({ ok: true });
+    }
     if (c.stripeId && stripe) {
       const s = await stripe.checkout.sessions.retrieve(c.stripeId);
       assert(
@@ -518,9 +674,46 @@ export function createApp(
     await d.db.atomic(async () => await d.cancelCheckout(c.id));
     res.json({ ok: true });
   });
-  app.post("/api/cards/setup", auth, async (_req, res) => {
+  app.post("/api/cards/testing", auth, async (req, res) => {
+    assert(
+      testingAvailable(req),
+      "Test cards are only available in local testing mode.",
+      404,
+    );
+    res.json(await saveTestingCard(d, res.locals.user, req.body));
+  });
+  app.get("/api/payments/client.js", (_req, res) =>
+    res.type("js").send(squareClientScript()),
+  );
+  app.get("/api/payments/form/:token", async (req, res) => {
+    const { config } = await square.form(String(req.params.token));
+    const nonce = randomUUID().replace(/-/g, "");
+    const page = squarePage(config, nonce);
+    res.setHeader("Content-Security-Policy", page.csp);
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    res.type("html").send(page.html);
+  });
+  app.post("/api/payments/form/:token", async (req, res) => {
+    assert(
+      Object.keys(req.body).every((key) =>
+        ["sourceId", "name", "consent", "cancel"].includes(key),
+      ),
+      "Use the secure Square payment form.",
+    );
+    res.json(await square.submitForm(String(req.params.token), req.body));
+  });
+  app.post("/api/cards/setup", auth, async (req, res) => {
     const user: User = res.locals.user;
     await d.requireCardPayments(user);
+    if (req.body.storeId) {
+      const store = await d.db.get<Store>("stores", String(req.body.storeId));
+      assert(store, "Cafe not found.", 404);
+      if (store.paymentProvider === "square")
+        return res.json({
+          url: await square.openForm(user, store.id, origin + prefix),
+        });
+    }
     assert(stripe, "Card payments have not been configured.", 503);
     const customerId = await customer(d, user);
     const s = await stripe.checkout.sessions.create({
@@ -533,6 +726,24 @@ export function createApp(
     res.json({ url: s.url });
   });
   app.post("/api/cards/delete", auth, async (req, res) => {
+    const cardId = text(req.body.id);
+    if (cardId.startsWith("test-")) {
+      assert(
+        testingAvailable(req),
+        "Test cards are only available in local testing mode.",
+        404,
+      );
+      const card = (await testingCards(d, res.locals.user)).find(
+        (card) => card.id === cardId,
+      );
+      assert(card, "Card not found.", 404);
+      await d.db.delete("testingCards", cardId);
+      return res.json({ ok: true });
+    }
+    if (cardId.startsWith("square-")) {
+      await square.deleteCard(res.locals.user, cardId);
+      return res.json({ ok: true });
+    }
     assert(stripe && res.locals.user.stripeCustomer, "No saved card.", 404);
     const method = await stripe.paymentMethods.retrieve(text(req.body.id));
     assert(
@@ -543,12 +754,66 @@ export function createApp(
     await stripe.paymentMethods.detach(method.id);
     res.json({ ok: true });
   });
+  app.get("/api/admin/cafes/:id/square", auth, async (req, res) => {
+    d.require(res.locals.user, ["admin"]);
+    const storeId = String(req.params.id);
+    assert(await d.db.get("stores", storeId), "Cafe not found.", 404);
+    res.json(await square.status(storeId));
+  });
+  app.post("/api/admin/cafes/:id/square", auth, async (req, res) => {
+    d.require(res.locals.user, ["admin"]);
+    res.json(
+      await square.configure(res.locals.user, String(req.params.id), req.body),
+    );
+  });
+  app.get("/api/cafes/:id/square", auth, async (req, res) => {
+    const store = await d.ownedStore(res.locals.user, String(req.params.id));
+    res.json(await square.status(store.id));
+  });
+  app.post("/api/cafes/:id/square", auth, async (req, res) => {
+    res.json(
+      await square.configure(res.locals.user, String(req.params.id), req.body),
+    );
+  });
+  app.post("/api/cafes/:id/payments", auth, async (req, res) => {
+    res.json(
+      await d.db.atomic(async () => {
+        const store = await d.ownedStore(
+          res.locals.user,
+          String(req.params.id),
+        );
+        assert(
+          typeof req.body.enabled === "boolean",
+          "Choose whether online payments are active.",
+        );
+        if (req.body.enabled)
+          assert(
+            (await square.status(store.id)).configured,
+            "Save a valid Square integration before activating online payments.",
+            409,
+          );
+        return d.db.put("stores", {
+          ...store,
+          onlinePaymentsEnabled: req.body.enabled,
+        });
+      }),
+    );
+  });
   app.post("/api/admin", auth, async (req, res) => {
     const user: User = res.locals.user;
     d.require(user, ["admin"]);
     const b = req.body;
     const result = await d.db.atomic(async () => {
       switch (b.action) {
+        case "cafe": {
+          if (b.onlinePaymentsEnabled === true)
+            assert(
+              (await square.status(text(b.storeId))).configured,
+              "Save a valid Square integration before activating online payments.",
+              409,
+            );
+          return d.adminSaveCafe(user, b);
+        }
         case "settings":
           return await d.db.put("settings", {
             ...(await d.db.get<{ id: string; defaultLogo?: string }>(
@@ -593,6 +858,14 @@ export function createApp(
         case "user": {
           const address = email(b.email);
           assert(
+            b.storeId === undefined || typeof b.storeId === "string",
+            "Choose a valid cafe.",
+          );
+          const selectedCafe =
+            typeof b.storeId === "string" && b.storeId.trim()
+              ? b.storeId.trim()
+              : undefined;
+          assert(
             b.cardPaymentsDisabled === undefined ||
               typeof b.cardPaymentsDisabled === "boolean",
             "Invalid card payment setting.",
@@ -608,6 +881,13 @@ export function createApp(
             !b.role || ["owner", "customer"].includes(b.role),
             "Invalid role.",
           );
+          const desiredRole = b.role ?? u?.role ?? "customer";
+          assert(
+            !selectedCafe || desiredRole === "owner",
+            "Only owner accounts can be assigned a cafe.",
+          );
+          if (u?.role === "owner" && b.storeId !== undefined)
+            assert(selectedCafe, "Select a cafe for this owner account.");
           if (!u) {
             u = await d.db.put("users", {
               id: id(),
@@ -617,7 +897,9 @@ export function createApp(
               orderNotifications: true,
               announcements: true,
             });
-            await d.setRole(u, b.role ?? "customer");
+            if (desiredRole === "owner" && selectedCafe)
+              await d.db.put("users", { ...u, role: "owner" });
+            else await d.setRole(u, desiredRole);
           } else {
             if (u.email !== address)
               u = await d.adminChangeEmail(user, u.id, address);
@@ -626,16 +908,46 @@ export function createApp(
               "Cannot disable an administrator.",
             );
             if (b.role && u.role !== b.role) {
-              assert(!isAdminAccount(u), "Administrator role is fixed.");
+              const flexibleAccount = canChangeProtectedAccountType(u);
               assert(
-                !u.role || u.role === "customer",
+                !isAdminAccount(u) || flexibleAccount,
+                "Administrator role is fixed.",
+              );
+              assert(
+                flexibleAccount || !u.role || u.role === "customer",
                 "Only customer accounts can be reassigned.",
               );
-              u.role = undefined;
-              await d.setRole(u, b.role);
+              if (flexibleAccount) u = { ...u, adminAccount: true };
+              const existingCafe =
+                flexibleAccount && b.role === "owner" && !selectedCafe
+                  ? ((await d.db.list<Store>("stores")).find(
+                      (store) =>
+                        store.ownerId === u!.id && store.id === u!.storeId,
+                    ) ??
+                    (await d.db.list<Store>("stores")).find(
+                      (store) => store.ownerId === u!.id,
+                    ))
+                  : undefined;
+              if (flexibleAccount && b.role === "customer")
+                await d.db.put("users", { ...u, role: "customer" });
+              else if (existingCafe)
+                await d.db.put("users", {
+                  ...u,
+                  role: "owner",
+                  storeId: existingCafe.id,
+                });
+              else if (b.role === "owner" && selectedCafe)
+                await d.db.put("users", { ...u, role: "owner" });
+              else {
+                u.role = undefined;
+                await d.db.put("users", u);
+                await d.setRole(u, b.role);
+              }
             }
           }
-          const saved = (await d.db.get<User>("users", u.id))!;
+          const saved = selectedCafe
+            ? await d.adminAssignCafe(user, u.id, selectedCafe)
+            : (await d.db.get<User>("users", u.id))!;
           assert(
             saved.role === "customer" || b.cardPaymentsDisabled !== true,
             "Payment restrictions apply only to customer accounts.",
@@ -655,6 +967,8 @@ export function createApp(
           await d.db.put("users", updated);
           return { ok: true };
         }
+        case "delete-cafe":
+          return await d.deleteCafe(user, b.storeId);
         case "delete-user": {
           const target = await d.db.get<User>("users", text(b.id));
           assert(
@@ -691,11 +1005,18 @@ export function createApp(
             "orders",
             "checkouts",
             "builds",
+            "savedCards",
+            "testingCards",
+            "paymentForms",
+            "paymentAttempts",
           ])
             for (const row of await d.db.list<any>(kind))
               if (storeIds.includes(row.storeId) || row.userId === target.id)
                 await d.db.delete(kind, row.id);
-          for (const sid of storeIds) await d.db.delete("stores", sid);
+          for (const sid of storeIds) {
+            await d.db.delete("paymentIntegrations", sid);
+            await d.db.delete("stores", sid);
+          }
           await d.logout(target);
           await d.db.delete("users", target.id);
           return { ok: true };

@@ -11,8 +11,13 @@ export async function publishWebsite(result) {
         { encoding: "utf8" },
       ),
     );
-  if (run(["sts", "get-caller-identity"]).Account !== "375033595717")
-    throw new Error("Select the NEP account before publishing.");
+  if (
+    !/^\d{12}$/.test(result.account) ||
+    run(["sts", "get-caller-identity"]).Account !== result.account
+  )
+    throw new Error(
+      "Select the deployment's expected AWS account before publishing.",
+    );
   const app = ["--app-id", result.AppId, "--branch-name", "test"];
   const deadline = Date.now() + 15 * 60_000;
   const pause = () => new Promise((resolve) => setTimeout(resolve, 8000));

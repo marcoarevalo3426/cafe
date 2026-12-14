@@ -32,6 +32,8 @@ const dependencies = Object.fromEntries(
       "mysql2",
       "nodemailer",
       "stripe",
+      "sharp",
+      "heic-decode",
     ].map(async (name) => [
       name,
       JSON.parse(

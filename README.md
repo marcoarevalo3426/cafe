@@ -4,6 +4,8 @@ React Native + TypeScript application for cafe ordering, corporate vouchers, and
 
 Online test: [Open Cafe](https://test.d2kzvdmp17kwpy.amplifyapp.com).
 
+For a private encrypted bundle of source, database snapshots and configuration, and a guarded restore into another AWS account, see [AWS account transfer](docs/AWS-ACCOUNT-TRANSFER.md). Migration archives, key files and database contents are excluded from GitHub.
+
 The AWS test uses Amplify Hosting, a Lambda API, and DynamoDB. SMTP configuration is stored in AWS Systems Manager Parameter Store as a SecureString. The active DynamoDB table is `nep-cafe-test-data`; the original table is retained as an inactive rollback copy. Stripe payments, mobile signing, OTA delivery, and push delivery require their service credentials. See [AWS test deployment](docs/AWS-TEST.md) for deployment, costs, and cleanup.
 
 ## Run locally
@@ -30,7 +32,9 @@ For quick local testing, click **Testing mode** and choose Customer or Cafe owne
 
 Use any new email to exercise registration and Customer/Cafe Owner selection. Administrator access remains restricted to the two designated emails. New owners receive their own empty cafe; the Gordon demo data belongs only to the demo owner.
 
-During the test phase, `marco.arevalo3426@gmail.com` and `marevalo@nepgroup.com` can sign in without an email code. Other accounts still verify their email. The bypass requires both `APP_STAGE=test` and `TEST_EMAIL_SIGN_IN=allowlisted`; the default is disabled. Set the private deployment setting to `disabled` and redeploy to restore verification; bypass-created sessions then stop working. After either allowlisted account signs in, the app shows **Choose account** with **Cafe Owner**, **Customer**, and **Admin**. The navigation offers **Switch account** for those authenticated emails. Each session keeps its own active role; owner/customer mode has no admin permissions. Owner mode creates one cafe if needed and preserves it across switches. New sign-ins ask again, and existing sessions from earlier versions show the chooser. Other emails keep the ordinary signup choices and cannot select Admin, including through Testing mode or a forged API request.
+On the public site, sign-in requires an emailed six-digit code for every account except `marco.arevalo3426@gmail.com`. The approved exemption requires `TEST_EMAIL_SIGN_IN=allowlisted` and `APP_STAGE=test` or `production`; it is disabled by default. `marevalo@nepgroup.com` requires verification and retains its administrator account choices after successful verification. Legacy unverified sessions for other addresses are rejected. Verified sessions remain valid. Set the private deployment setting to `disabled` and redeploy to require verification for the Gmail account as well. Both designated administrator accounts see Cafe Owner, Customer and Admin after authentication, with roles scoped to each session. Local Testing mode remains limited to the development demo.
+
+Admin → Accounts lists email address, type and cafe name. Click an email address to open Account details, where the name, mobile number and other account settings can be edited. The Delete button is available only in the details of saved accounts, with a separate confirmation step; protected administrator accounts cannot be deleted. The `marevalo@nepgroup.com` account can be changed between Customer and Cafe Owner in the account editor while retaining Admin access. Switching back to Owner reuses its existing cafe instead of creating duplicates. Its sign-in still requires email verification. Mobile numbers remain editable in the account modal. For owners, the Cafe store dropdown transfers the selected cafe to that account. The cafe retains its menus, orders, vouchers, banner, tier and payment configuration. Its previous owner loses access to that cafe and is linked to another cafe they own, or returns to account-role selection if none remain. Creating/promoting an owner with an existing cafe does not create an extra blank cafe.
 
 Local persistence requires the MySQL settings in `.env`; database connections and transactions use `mysql2`. Unit tests use an isolated SQLite test double by default. The integration modes run the same suite against isolated MySQL databases or a disposable DynamoDB table; they never use application data. Legacy SQLite data can be migrated with `npm run migrate:sqlite -- --source data/cafe.sqlite --dry-run`, then without `--dry-run` into an empty MySQL destination. Demo data requires explicit `--allow-demo`. The source remains read-only.
 
@@ -53,7 +57,7 @@ flowchart TD
     GATE --> API[Lambda / Express — authentication and role / cafe checks]
     API --> DOMAIN[Domain rules — integer money / voucher allocation / orders]
     DOMAIN --> DB[(DynamoDB test / MySQL conventional hosting)]
-    API --> CHECKOUT[Stripe hosted Checkout / saved card setup]
+    API --> CHECKOUT[Square secure payments / saved cards / legacy Stripe]
     CHECKOUT --> HOOK[Signed webhook + reconciliation]
     HOOK --> DOMAIN
     DOMAIN --> OUTBOX[Persistent email / notification outbox]
@@ -76,7 +80,7 @@ Money is stored in integer cents. Voucher month/year validity ends at the start 
 - Customer and cafe owner accounts, with administrator access restricted to the two designated emails. Guest cafe browsing and protected cart/account pages.
 - Owner orders, newest first; tapping an order completes it; the fixed history footer remains visible. Owner history displays today's completed orders. Customers see their own order history and status.
 - Seven menu template categories, category/subcategory deletion confirmations, editable item groups, up to 30 variations per item group, reusable item templates, and customer menus generated from owner data.
-- Item variations, quantities and notes, cart modifications, server-calculated checkout, combined voucher balances, split voucher/card payments, order receipts, and a payment-success screen. The cart defaults to Voucher when usable credit is positive and Card / Apple Pay / Google Pay at zero. A single radio selection can be changed manually; voucher shortfalls continue through secure card/wallet checkout. Any enabled signed-in account can place an order without changing its active account selection.
+- Item variations, quantities and notes, cart modifications, server-calculated checkout, combined voucher balances, split voucher/card payments, order receipts, and a payment-success screen. The cart has separate Voucher, Card payment, Apple Pay and Google Pay radio options. It defaults to Voucher when usable credit is positive and Card when eligible at zero. Online methods require cafe activation; Card and voucher shortfalls additionally require an eligible saved card. Any enabled signed-in account can place an order without changing its active account selection.
 - Voucher generation from 1 to 100 vouchers per request, minimum $10 face value, month/year validity, explicit cash-received confirmation for owners, Card / Apple Pay / Google Pay selected by default, and unique lowercase alphanumeric codes. Issued vouchers belong directly to the generating account and receive a personal receipt. Existing voucher credit can fund issuance; any shortfall uses card checkout.
 - Voucher sorting, code display, bulk selection/deletion, and sharing to any valid email. Verifying a valid code assigns it to the signed-in user and refreshes their wallet. Expired, empty, wrong-cafe and reserved codes cannot be claimed; pending-payment credit cannot be shared or deleted.
 - Store name/address/logo/currency/contact details, personal profiles, verified email changes, feedback ratings/subjects/messages, and notification preferences.
@@ -95,16 +99,24 @@ Principal inspected frames: registration `1:618`, verification `1:638`, role sel
 
 The written requirements take precedence where they differ: codes last three minutes rather than the Figma example's 30 seconds; organisation signup, settings, missing form fields, and management functions are included. The two referenced JPG files were not supplied, and no full customer checkout/organisation/admin designs exist in the supplied pages; those screens use the same UI conventions. No matching native Code Connect implementation was available in the initially empty repository.
 
-Card entry intentionally opens the provider's hosted form, where card number/expiry/CVC validation and authentication occur. Modify card saves a replacement through that form; the old card can then be deleted. No raw PAN or CVC is stored or returned by this app. Eligible Apple Pay/Google Pay wallets and saved cards are offered by Checkout on compatible devices after merchant configuration. A saved card is selected at secure checkout.
+Square card entry uses Square Web Payments SDK fields on an isolated secure page; the provider vault stores the card. The app stores masked details and provider references, never raw card numbers or CVC. Customers select a saved card for Card payment; eligible Apple Pay and Google Pay have separate checkout choices. Local Testing mode can save example card metadata without entering real card details. These example cards cannot charge money or pay through a Production integration. See [Square payment setup and testing](docs/SQUARE-PAYMENTS.md).
 
 Café food/drink and vouchers redeemable for physical cafe goods use external payment methods. Apple requires methods other than in-app purchase for physical goods; StoreKit/Google Play Billing were therefore not added for these purchases. See [Apple 3.1.3(e)](https://developer.apple.com/app-store/review/guidelines/) and [Google's payments guidance](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en). See also [Stripe saved methods](https://docs.stripe.com/payments/existing-customers?platform=web&ui=stripe-hosted).
 
+## Cafe banners
+
+Cafe owners can open **Profile → Modify → Upload banner** to choose a WebP, JPEG/JPG, HEIC or PNG image up to 2000px on either side and 4 MB. The app displays banners at 100px high and converts uploads to compressed WebP at exactly 200px high, preserving proportions up to a 2000px width. Only the resized image (at most 256 KB, with metadata removed) is saved when **Update** is pressed. Existing banners can be replaced or removed; Cancel discards the pending change.
+
+Customers see the banner as a light cafe-button background and above the cafe name on the Menu page, matching the menu width. HEIC decoding runs on the server, so browsers do not need HEIC support. The AWS packaging script includes Linux ARM64 image-processing libraries for a future deployment. No new storage service or database migration is required.
+
 ## Configure email and payments
+
+Per-cafe Square integration is available in Admin → Cafes → Edit and Cafe Owner → Settings. It supports saved-card payments and eligible Apple Pay/Google Pay wallets. A **Square integration instructions** button opens Production setup instructions with the [Square Developer Dashboard](https://developer.squareup.com/console/en/apps) link. Test with Sandbox before activating live payments. See [Square payment setup and testing](docs/SQUARE-PAYMENTS.md).
 
 Copy `.env.example` to `.env` and fill in server settings. `npm run api` / `npm start` load it automatically. Never commit it.
 
 1. Set `EMAIL_TRANSPORT=smtp`, `SMTP_HOST`, `SMTP_PORT` (465 or 587), `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_FROM`. TLS certificate verification stays enabled. `SMTP_FORCE_IPV4=1` selects IPv4 while preserving the mail hostname for certificate checks. Resend remains optional via `EMAIL_TRANSPORT=resend`.
-2. Set Stripe test keys first. Configure a webhook to `https://YOUR_DOMAIN/api/stripe/webhook`, and set `STRIPE_WEBHOOK_SECRET`.
+2. For the legacy Stripe provider only, set Stripe test keys, configure a webhook to `https://YOUR_DOMAIN/api/stripe/webhook`, and set `STRIPE_WEBHOOK_SECRET`. Square uses the per-cafe setup above instead of these Stripe settings.
 3. Subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`.
 4. Configure Stripe payment methods, eligible wallets, merchant branding, and any required domain registration. Test with Stripe test-mode cards before enabling live keys.
 5. Set `APP_ORIGIN` to the exact website origin. Production requires HTTPS and real email configuration. Wallet availability depends on device, browser, customer region, and Stripe settings.

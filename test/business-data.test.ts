@@ -29,12 +29,19 @@ test("database publication keeps business values while excluding local auth, que
         id: "done",
         status: "fulfilled",
         stripeId: "local-provider-session",
+        square: {
+          integrationId: "local-cafe",
+          url: "https://sandbox.square.link/u/local",
+        },
         amount: 100,
       },
     ],
     sessions: [{ id: "local-session" }],
     otp: [{ id: "code" }],
     jobs: [{ id: "queued-mail" }],
+    paymentIntegrations: [
+      { id: "local-cafe", encryptedToken: "encrypted-private-token" },
+    ],
     settings: [
       { id: "global", subscriptionPrice: 2900, smtpPassword: "private" },
     ],
@@ -48,12 +55,25 @@ test("database publication keeps business values while excluding local auth, que
   assert.deepEqual(data.checkouts, [
     { id: "done", status: "fulfilled", amount: 100 },
   ]);
-  for (const kind of ["sessions", "otp", "jobs"])
+  for (const kind of ["sessions", "otp", "jobs", "paymentIntegrations"])
     assert.equal(data[kind], undefined);
   assert.equal(data.settings[0].smtpPassword, undefined);
 });
 
 test("unfinished provider payments and unmigrated legacy data stop a database replacement", () => {
+  assert.throws(
+    () =>
+      prepareBusinessData({
+        checkouts: [
+          {
+            id: "pending-square",
+            status: "pending",
+            square: { integrationId: "cafe" },
+          },
+        ],
+      }),
+    /Finish local provider payments/,
+  );
   assert.throws(
     () =>
       prepareBusinessData({

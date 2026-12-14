@@ -3,6 +3,7 @@ import type { Domain, Job, Checkout } from "./domain";
 import { AppError, assert } from "./domain";
 import type { User } from "../src/types";
 import { sendEmail } from "./email";
+import { SquarePayments } from "./square";
 export const stripe = process.env.STRIPE_SECRET_KEY
   ? new Stripe(process.env.STRIPE_SECRET_KEY)
   : null;
@@ -209,15 +210,31 @@ async function checkReceipts(domain: Domain) {
 }
 
 let reconciling = false;
-export async function reconcilePayments(domain: Domain) {
-  if (!stripe || reconciling) return;
+export async function reconcilePayments(
+  domain: Domain,
+  square = new SquarePayments(domain),
+) {
+  if (reconciling) return;
   reconciling = true;
   try {
     for (const c of (await domain.db.list<Checkout>("checkouts"))
-      .filter((c) => c.status === "pending" && c.stripeId)
+      .filter(
+        (c) => c.status === "pending" && (c.square || (c.stripeId && stripe)),
+      )
       .slice(0, 100)) {
       try {
-        const s = await stripe.checkout.sessions.retrieve(c.stripeId!);
+        if (c.square) {
+          const current = await square.sync(c);
+          if (
+            current.status === "pending" &&
+            (current.createdAt < Date.now() - 24 * 3600000 ||
+              (current.payload.voucherExpiresAt ?? Infinity) <=
+                Date.now() + 5 * 60000)
+          )
+            await square.cancel(current);
+          continue;
+        }
+        const s = await stripe!.checkout.sessions.retrieve(c.stripeId!);
         if (s.payment_status === "paid") {
           assert(
             s.amount_total === c.amount && s.currency === c.currency,

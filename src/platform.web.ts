@@ -14,6 +14,49 @@ export const openLink = async (url: string) => {
 export const externalLink = async (url: string) => {
   window.open(url, "_blank", "noopener,noreferrer");
 };
+export async function chooseBannerFile(): Promise<{
+  name: string;
+  data: string;
+} | null> {
+  const { BANNER_UPLOAD_BYTES, BANNER_FILE_TYPES } =
+    await import("./cafe-banner");
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = BANNER_FILE_TYPES;
+    input.oncancel = () => resolve(null);
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      const mime = (
+        {
+          webp: "webp",
+          jpeg: "jpeg",
+          jpg: "jpeg",
+          heic: "heic",
+          png: "png",
+        } as Record<string, string>
+      )[extension ?? ""];
+      if (!mime)
+        return reject(
+          new Error("Choose a WebP, JPEG, JPG, HEIC or PNG image."),
+        );
+      if (file.size > BANNER_UPLOAD_BYTES)
+        return reject(new Error("Choose a banner smaller than 4 MB."));
+      const reader = new FileReader();
+      reader.onerror = () =>
+        reject(new Error("This banner file could not be read."));
+      reader.onload = () =>
+        resolve({
+          name: file.name,
+          data: `data:image/${mime};base64,${String(reader.result).split(",")[1]}`,
+        });
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  });
+}
 export async function chooseFile(
   accept: string,
 ): Promise<{ name: string; text: string; data: string } | null> {

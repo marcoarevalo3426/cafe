@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, ScrollView } from "react-native";
+import { Pressable, ScrollView } from "react-native";
 import {
   Box,
   Row,
@@ -16,11 +16,16 @@ import {
 } from "./ui";
 import { useApp } from "./context";
 import { api } from "./api";
-import { money, type User } from "./types";
+import { money, type User, type Store } from "./types";
 import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
 import TestingMode from "./TestingMode";
 import AppLogo from "./AppLogo";
+import {
+  isAdminAccount,
+  canChangeProtectedAccountType,
+} from "./allowed-accounts";
+import { CafeSettings, SquareIntegrationPage } from "./CafeSettings";
 export default function Admin() {
   const { data, run, refresh, nav } = useApp();
   const [tab, setTab] = useState("Cafes"),
@@ -32,74 +37,164 @@ export default function Admin() {
     [defaultLogo, setDefaultLogo] = useState(data.appLogo ?? ""),
     [editor, setEditor] = useState<Partial<User> | null>(null),
     [deleteUser, setDeleteUser] = useState<User | null>(null),
+    [deleteCafe, setDeleteCafe] = useState<Store | null>(null),
+    [cafeEditor, setCafeEditor] = useState<Store | null>(null),
+    [integrationCafe, setIntegrationCafe] = useState<Store | null>(null),
     [search, setSearch] = useState("");
   const execute = (body: any, message: string) =>
     run(async () => {
       await api("/admin", body);
       await refresh();
     }, message);
+  const accounts = (data.users ?? []).filter((account) =>
+    `${account.email} ${account.name} ${data.stores.find((store) => store.id === account.storeId)?.name ?? ""}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
+  const editingAccount = data.users?.find(
+    (account) => account.id === editor?.id,
+  );
+  if (integrationCafe)
+    return (
+      <SquareIntegrationPage
+        store={integrationCafe}
+        onBack={() => {
+          const current = data.stores.find(
+            (store) => store.id === integrationCafe.id,
+          );
+          setCafeEditor({
+            ...integrationCafe,
+            paymentProvider: current?.paymentProvider,
+            onlinePaymentsEnabled: current?.onlinePaymentsEnabled,
+            onlinePaymentsAvailable: current?.onlinePaymentsAvailable,
+          });
+          setIntegrationCafe(null);
+        }}
+      />
+    );
   return (
     <Section>
       <TestingMode />
-      <Select
-        label="Manage"
-        value={tab}
-        onChange={setTab}
-        options={[
-          "Cafes",
-          "Accounts",
-          "Import cafes",
-          "Subscriptions",
-          "App logo",
-          "Feedback",
-          "Announcements",
-          "App builds",
-          "Error logs",
-        ].map((t) => ({ value: t, label: t }))}
-      />
+      <Box style={{ gap: 8 }}>
+        <Copy>Manage</Copy>
+        <Row style={{ flexWrap: "wrap" }}>
+          {[
+            "Cafes",
+            "Accounts",
+            "Import cafes",
+            "Subscriptions",
+            "App logo",
+            "Feedback",
+            "Announcements",
+            "App builds",
+            "Error logs",
+          ].map((section) => (
+            <Btn
+              key={section}
+              small
+              outline={tab !== section}
+              selected={tab === section}
+              onPress={() => setTab(section)}
+            >
+              {section}
+            </Btn>
+          ))}
+        </Row>
+      </Box>
       {tab === "Cafes" ? (
         <>
-          {data.stores.map((s) => (
+          <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
             <Box
-              key={s.id}
-              style={{
-                padding: 20,
-                borderWidth: 1,
-                borderColor: "#d9d9d9",
-                borderRadius: 8,
-              }}
+              role="table"
+              aria-label="Cafes"
+              style={{ flex: 1, minWidth: 580, gap: 0 }}
             >
-              <Copy style={{ fontWeight: "600" }}>{s.name}</Copy>
-              <Small>{s.address}</Small>
-              <Copy>Subscription: {s.subscription}</Copy>
-              <Btn
-                outline
-                onPress={() =>
-                  void execute(
-                    {
-                      action: "subscription",
-                      storeId: s.id,
-                      tier: s.tier === "paid" ? "free" : "paid",
-                    },
-                    "Subscription updated.",
-                  )
-                }
+              <Row
+                role="row"
+                style={{
+                  padding: 16,
+                  borderBottomWidth: 1,
+                  borderColor: "#b3b3b3",
+                }}
               >
-                {s.tier === "paid" ? "Set free tier" : "Set paid tier"}
-              </Btn>
-              <Btn
-                outline
-                onPress={() =>
-                  void execute(
-                    { action: "build", storeId: s.id },
-                    "App configuration generated.",
-                  )
-                }
-              >
-                Generate / duplicate app configuration
-              </Btn>
+                <Copy
+                  role="columnheader"
+                  style={{ flex: 1, minWidth: 180, fontWeight: "700" }}
+                >
+                  Cafe
+                </Copy>
+                <Copy
+                  role="columnheader"
+                  style={{ width: 150, fontWeight: "700" }}
+                >
+                  Subscription
+                </Copy>
+                <Copy
+                  role="columnheader"
+                  style={{ width: 100, fontWeight: "700", textAlign: "center" }}
+                >
+                  Edit
+                </Copy>
+                <Copy
+                  role="columnheader"
+                  style={{ width: 56, fontWeight: "700", textAlign: "center" }}
+                >
+                  Delete
+                </Copy>
+              </Row>
+              {!data.stores.length && <Empty>No cafes yet.</Empty>}
+              {data.stores.map((s) => (
+                <Row
+                  key={s.id}
+                  role="row"
+                  style={{
+                    padding: 16,
+                    borderBottomWidth: 1,
+                    borderColor: "#d9d9d9",
+                  }}
+                >
+                  <Box role="cell" style={{ flex: 1, minWidth: 180, gap: 4 }}>
+                    <Copy style={{ fontWeight: "600" }}>{s.name}</Copy>
+                    {!!s.address && <Small>{s.address}</Small>}
+                  </Box>
+                  <Copy role="cell" style={{ width: 150 }}>
+                    {s.subscription}
+                  </Copy>
+                  <Box role="cell" style={{ width: 100 }}>
+                    <Btn
+                      compact
+                      outline
+                      label={`Edit cafe ${s.name}`}
+                      onPress={() => setCafeEditor(s)}
+                    >
+                      Edit
+                    </Btn>
+                  </Box>
+                  <Box role="cell" style={{ width: 56, alignItems: "center" }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete cafe ${s.name}`}
+                      hitSlop={6}
+                      onPress={() => setDeleteCafe(s)}
+                      style={({ pressed }) => ({
+                        width: 32,
+                        height: 32,
+                        borderWidth: 1,
+                        borderColor: "#2c2c2c",
+                        borderRadius: 8,
+                        backgroundColor: "#fff",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        opacity: pressed ? 0.75 : 1,
+                      })}
+                    >
+                      <Copy style={{ fontSize: 22, lineHeight: 24 }}>×</Copy>
+                    </Pressable>
+                  </Box>
+                </Row>
+              ))}
             </Box>
-          ))}
+          </ScrollView>
           <Btn onPress={() => nav("Generate vouchers")}>
             Generate vouchers for a cafe
           </Btn>
@@ -110,7 +205,7 @@ export default function Admin() {
             label="Search accounts"
             value={search}
             onChange={setSearch}
-            placeholder="Email or name"
+            placeholder="Email, account name or cafe name"
           />
           <Btn
             onPress={() =>
@@ -125,36 +220,82 @@ export default function Admin() {
           >
             Add account
           </Btn>
-          {data.users
-            ?.filter((u) =>
-              `${u.email} ${u.name}`
-                .toLowerCase()
-                .includes(search.toLowerCase()),
-            )
-            .map((u) => (
-              <Box
-                key={u.id}
+          <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
+            <Box
+              role="table"
+              aria-label="Accounts"
+              style={{ flex: 1, minWidth: 600, gap: 0 }}
+            >
+              <Row
+                role="row"
                 style={{
+                  padding: 16,
                   borderBottomWidth: 1,
-                  borderColor: "#d9d9d9",
-                  paddingVertical: 16,
-                  gap: 8,
+                  borderColor: "#b3b3b3",
                 }}
               >
-                <Copy>{u.name || u.email}</Copy>
-                <Small>
-                  {u.email} · {u.role ?? "Unassigned"}{" "}
-                  {u.disabled ? "· Disabled" : ""}
-                </Small>
-                <Small>{u.phone}</Small>
-                <Row>
-                  <Link onPress={() => setEditor(u)}>Edit account</Link>
-                  {u.role !== "admin" && (
-                    <Link onPress={() => setDeleteUser(u)}>Delete account</Link>
-                  )}
+                <Copy
+                  role="columnheader"
+                  style={{ flex: 1, minWidth: 240, fontWeight: "700" }}
+                >
+                  Email address
+                </Copy>
+                <Copy
+                  role="columnheader"
+                  style={{ width: 120, fontWeight: "700" }}
+                >
+                  Type
+                </Copy>
+                <Copy
+                  role="columnheader"
+                  style={{ width: 180, fontWeight: "700" }}
+                >
+                  Cafe name
+                </Copy>
+              </Row>
+              {!accounts.length && (
+                <Empty>
+                  {search.trim() ? "No matching accounts." : "No accounts yet."}
+                </Empty>
+              )}
+              {accounts.map((u) => (
+                <Row
+                  key={u.id}
+                  role="row"
+                  style={{
+                    padding: 16,
+                    borderBottomWidth: 1,
+                    borderColor: "#d9d9d9",
+                  }}
+                >
+                  <Box role="cell" style={{ flex: 1, minWidth: 240, gap: 4 }}>
+                    <Link onPress={() => setEditor(u)}>{u.email}</Link>
+                    {u.disabled && <Small>Disabled</Small>}
+                  </Box>
+                  <Box role="cell" style={{ width: 120, gap: 4 }}>
+                    <Copy>
+                      {(isAdminAccount(u) &&
+                        !canChangeProtectedAccountType(u)) ||
+                      u.role === "admin"
+                        ? "Admin"
+                        : u.role === "owner"
+                          ? "Cafe Owner"
+                          : u.role === "customer"
+                            ? "Customer"
+                            : "Unassigned"}
+                    </Copy>
+                    {canChangeProtectedAccountType(u) &&
+                      isAdminAccount(u) &&
+                      u.role !== "admin" && <Small>Admin access</Small>}
+                  </Box>
+                  <Copy role="cell" style={{ width: 180 }}>
+                    {data.stores.find((store) => store.id === u.storeId)
+                      ?.name || "—"}
+                  </Copy>
                 </Row>
-              </Box>
-            ))}
+              ))}
+            </Box>
+          </ScrollView>
         </>
       ) : tab === "Import cafes" ? (
         <>
@@ -375,9 +516,51 @@ export default function Admin() {
           ))}
         </>
       )}
+      {cafeEditor && (
+        <CafeSettings
+          key={cafeEditor.id}
+          store={cafeEditor}
+          onClose={() => setCafeEditor(null)}
+          onIntegration={(draft) => {
+            setCafeEditor(null);
+            setIntegrationCafe(draft);
+          }}
+        />
+      )}
       <Dialog
-        visible={!!editor}
-        title={editor?.id ? "Edit account" : "Add account"}
+        visible={!!deleteCafe}
+        title="Delete cafe?"
+        onClose={() => setDeleteCafe(null)}
+      >
+        <Copy>
+          Delete {deleteCafe?.name} and its menu, templates, vouchers, orders,
+          checkout history and app configurations? The owner account will be
+          kept. This cannot be undone.
+        </Copy>
+        <Row>
+          <Btn outline style={{ flex: 1 }} onPress={() => setDeleteCafe(null)}>
+            Cancel
+          </Btn>
+          <Btn
+            style={{ flex: 1 }}
+            onPress={() =>
+              void run(async () => {
+                await api("/admin", {
+                  action: "delete-cafe",
+                  storeId: deleteCafe?.id,
+                });
+                setDeleteCafe(null);
+                await refresh();
+              }, "Cafe deleted.")
+            }
+          >
+            Delete cafe
+          </Btn>
+        </Row>
+      </Dialog>
+      <Dialog
+        visible={!!editor && !deleteUser}
+        title={editor?.id ? "Account details" : "Add account"}
         onClose={() => setEditor(null)}
       >
         <ScrollView
@@ -404,7 +587,8 @@ export default function Admin() {
             onChange={(phone) => setEditor({ ...editor, phone })}
             keyboardType="phone-pad"
           />
-          {editor?.role !== "admin" && (
+          {(editor?.role !== "admin" ||
+            canChangeProtectedAccountType({ email: editor?.email ?? "" })) && (
             <Select
               label="Role"
               value={editor?.role ?? "customer"}
@@ -416,12 +600,61 @@ export default function Admin() {
                     role === "customer" ? editor?.cardPaymentsDisabled : false,
                 })
               }
-              options={["owner", "customer"].map((r) => ({
+              options={[
+                ...(data.users?.find((account) => account.id === editor?.id)
+                  ?.role === "admin"
+                  ? ["admin"]
+                  : []),
+                "owner",
+                "customer",
+              ].map((r) => ({
                 value: r,
                 label: r,
               }))}
             />
           )}
+          {canChangeProtectedAccountType({ email: editor?.email ?? "" }) && (
+            <Small>
+              This account can use Customer or Cafe Owner and keeps Admin
+              access. Changing account type keeps its cafe available for
+              switching back to Owner.
+            </Small>
+          )}
+          {editor?.role === "owner" && (
+            <Select
+              label="Cafe store"
+              value={editor.storeId ?? ""}
+              onChange={(storeId) => setEditor({ ...editor, storeId })}
+              options={[
+                {
+                  value: "",
+                  label:
+                    data.users?.find((account) => account.id === editor.id)
+                      ?.role === "owner"
+                      ? "Select a cafe"
+                      : "Create a new cafe",
+                },
+                ...data.stores.map((store) => ({
+                  value: store.id,
+                  label: `${store.name}${store.address ? ` · ${store.address}` : ""}`,
+                })),
+              ]}
+            />
+          )}
+          {editor?.role === "owner" &&
+            editor.storeId &&
+            data.stores.some(
+              (store) =>
+                store.id === editor.storeId &&
+                store.id !==
+                  data.users?.find((account) => account.id === editor.id)
+                    ?.storeId,
+            ) && (
+              <Small>
+                Saving transfers this cafe to this account. Its previous owner
+                loses access to this cafe.
+              </Small>
+            )}
           {(editor?.role ?? "customer") === "customer" && (
             <Check
               checked={!!editor?.cardPaymentsDisabled}
@@ -447,6 +680,8 @@ export default function Admin() {
                 await api("/admin", {
                   ...editor,
                   role: editor?.role === "admin" ? undefined : editor?.role,
+                  storeId:
+                    editor?.role === "owner" ? editor.storeId : undefined,
                   action: "user",
                 });
                 setEditor(null);
@@ -456,6 +691,19 @@ export default function Admin() {
           >
             Save
           </Btn>
+          {editingAccount && (
+            <Btn
+              outline
+              disabled={
+                editingAccount.role === "admin" ||
+                isAdminAccount(editingAccount)
+              }
+              label={`Delete account ${editingAccount.email}`}
+              onPress={() => setDeleteUser(editingAccount)}
+            >
+              Delete
+            </Btn>
+          )}
         </ScrollView>
       </Dialog>
       <Dialog
@@ -478,6 +726,7 @@ export default function Admin() {
                   action: "delete-user",
                   id: deleteUser?.id,
                 });
+                setEditor(null);
                 setDeleteUser(null);
                 await refresh();
               }, "Account deleted.")

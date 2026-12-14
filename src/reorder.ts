@@ -13,10 +13,11 @@ export function reorderCart(order: Order, menu: MenuItem[]) {
     );
     if (
       !item ||
-      item.groups.some((group) => {
+      !item.groups.length ||
+      item.groups.some((group, index) => {
         const ids = variationIds(line.selections[group.id]);
         return (
-          !ids.length ||
+          (index === 0 && !ids.length) ||
           (group.allowMultiple !== true && ids.length > 1) ||
           ids.some(
             (id) => !group.variations.some((variation) => variation.id === id),
@@ -30,10 +31,15 @@ export function reorderCart(order: Order, menu: MenuItem[]) {
     lines.push({
       itemId: item.id,
       selections: Object.fromEntries(
-        item.groups.map((group) => {
-          const selected = line.selections[group.id];
-          return [group.id, Array.isArray(selected) ? [...selected] : selected];
-        }),
+        item.groups
+          .filter((group) => line.selections[group.id] !== undefined)
+          .map((group) => {
+            const selected = line.selections[group.id];
+            return [
+              group.id,
+              Array.isArray(selected) ? [...selected] : selected,
+            ];
+          }),
       ),
       quantity: line.quantity,
       note: line.note,

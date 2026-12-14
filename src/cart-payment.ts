@@ -1,6 +1,6 @@
 import type { Voucher, VerifiedVoucher } from "./types";
 
-export type CartPaymentMethod = "voucher" | "card";
+export type CartPaymentMethod = "voucher" | "card" | "apple-pay" | "google-pay";
 export type CartPaymentChoice = { storeId: string; method: CartPaymentMethod };
 
 export function cartVoucherBalance(
@@ -42,6 +42,10 @@ export function cartPaymentMethod(
   storeId: string,
   choice: CartPaymentChoice | null = null,
 ): CartPaymentMethod {
-  if (balance <= 0) return "card";
-  return choice?.storeId === storeId ? choice.method : "voucher";
+  if (
+    choice?.storeId === storeId &&
+    (choice.method !== "voucher" || balance > 0)
+  )
+    return choice.method;
+  return balance > 0 ? "voucher" : "card";
 }

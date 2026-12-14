@@ -27,6 +27,7 @@ async function initialize() {
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "EXPO_ACCESS_TOKEN",
+      "PAYMENT_ENCRYPTION_KEY",
     ])
       if (typeof values[key] === "string") process.env[key] = values[key];
   }

@@ -1,11 +1,13 @@
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
-const account = "375033595717";
+const account = process.env.AWS_EXPECTED_ACCOUNT_ID ?? "375033595717";
 const region = process.env.AWS_REGION ?? "ap-southeast-2";
-const stack = "cafe-test";
-const parameter = "/cafe-test/config";
+const stack = process.env.CAFE_STACK_NAME ?? "cafe-test";
+const parameter = `/${stack}/config`;
+if (!/^\d{12}$/.test(account) || !/^[A-Za-z][A-Za-z0-9-]{0,100}$/.test(stack))
+  throw new Error("Choose a valid expected AWS account ID and stack name.");
 const run = (args, options = {}) =>
   execFileSync("aws", [...args, "--region", region, "--output", "json"], {
     encoding: "utf8",
@@ -26,7 +28,7 @@ const deploy = (name, file, params = []) =>
       "CAPABILITY_IAM",
       "--no-fail-on-empty-changeset",
       "--tags",
-      "Project=cafe-test",
+      `Project=${stack}`,
       ...(params.length ? ["--parameter-overrides", ...params] : []),
     ],
     { stdio: "inherit" },
@@ -42,11 +44,15 @@ const outputs = (name) =>
   );
 
 if (json(["sts", "get-caller-identity"]).Account !== account)
-  throw new Error(`Refusing deployment outside NEP account ${account}.`);
-const env = {};
-for (const line of (await readFile(".env.hosting", "utf8")).split(/\r?\n/)) {
-  const match = line.match(/^([A-Z_0-9]+)=(.*)$/);
-  if (match) env[match[1]] = match[2];
+  throw new Error(`Refusing deployment outside expected account ${account}.`);
+let env = {};
+if (process.env.CAFE_CONFIGURATION_FILE) {
+  env = JSON.parse(await readFile(process.env.CAFE_CONFIGURATION_FILE, "utf8"));
+} else {
+  for (const line of (await readFile(".env.hosting", "utf8")).split(/\r?\n/)) {
+    const match = line.match(/^([A-Z_0-9]+)=(.*)$/);
+    if (match) env[match[1]] = match[2];
+  }
 }
 const config = Object.fromEntries(
   [
@@ -57,11 +63,40 @@ const config = Object.fromEntries(
     "SMTP_FORCE_IPV4",
     "EMAIL_TRANSPORT",
     "EMAIL_FROM",
+    "PAYMENT_ENCRYPTION_KEY",
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "EXPO_ACCESS_TOKEN",
   ].map((key) => [key, env[key]]),
 );
 if (!config.SMTP_PASSWORD || !config.SMTP_USER)
   throw new Error(
     "SMTP configuration is required in the ignored .env.hosting file.",
+  );
+// Preserve the existing encryption key on code-only redeploys. Replacing it
+// would make saved per-cafe Square credentials unreadable.
+if (!config.PAYMENT_ENCRYPTION_KEY) {
+  try {
+    const previous = json([
+      "ssm",
+      "get-parameter",
+      "--name",
+      parameter,
+      "--with-decryption",
+    ]);
+    config.PAYMENT_ENCRYPTION_KEY = JSON.parse(
+      previous.Parameter.Value,
+    ).PAYMENT_ENCRYPTION_KEY;
+  } catch (error) {
+    if (!String(error.stderr ?? "").includes("ParameterNotFound")) throw error;
+  }
+}
+// First-time Square deployments need a stable, server-only encryption key.
+// Later releases reuse the existing SecureString value above.
+config.PAYMENT_ENCRYPTION_KEY ??= randomBytes(32).toString("hex");
+if (!/^[a-fA-F0-9]{64}$/.test(config.PAYMENT_ENCRYPTION_KEY))
+  throw new Error(
+    "PAYMENT_ENCRYPTION_KEY must contain 64 hexadecimal characters.",
   );
 // A private, ignored temporary file keeps credentials out of process arguments and logs.
 await mkdir("build", { recursive: true });
@@ -105,7 +140,7 @@ run([
 console.log(
   "Deploying Amplify website, Lambda API and DynamoDB test database.",
 );
-deploy(stack, "infra/aws-test.json", [
+deploy(stack, process.env.CAFE_TEMPLATE_FILE ?? "infra/aws-test.json", [
   `ArtifactBucket=${bucket}`,
   `ArtifactKey=${key}`,
   `ConfigurationParameter=${parameter}`,
@@ -118,6 +153,8 @@ const result = {
   artifactStack: `${stack}-artifacts`,
   bucket,
   parameter,
+  emailSignIn:
+    process.env.TEST_EMAIL_SIGN_IN ?? env.TEST_EMAIL_SIGN_IN ?? "disabled",
   ...outputs(stack),
 };
 await writeFile(".aws-deployment.json", JSON.stringify(result, null, 2) + "\n");
@@ -129,4 +166,4 @@ await mkdir("build", { recursive: true });
 await rm("build/website.zip", { force: true });
 execFileSync("zip", ["-q", "-r", "../build/website.zip", "."], { cwd: "dist" });
 const { publishWebsite } = await import("./publish-aws.mjs");
-await publishWebsite(result);
+if (process.env.CAFE_SKIP_PUBLISH !== "1") await publishWebsite(result);

@@ -27,6 +27,7 @@ import {
 } from "./types";
 import { openLink } from "./platform";
 import { cardPaymentsAllowed } from "./payment-policy";
+import { onlinePaymentsAvailable, cardsForCafe } from "./online-payments";
 export function Vouchers() {
   const { data, nav, run, refresh, reviewVoucherPurchase } = useApp();
   const role = data.user?.role;
@@ -47,21 +48,33 @@ export function Vouchers() {
   const columnStyle = { flex: 1, minWidth: 0 };
   const columnCount = owner ? (showAssign ? 7 : 5) : 4;
   const compactOwnerColumns = role === "owner";
-  const numberColumnWidth = Math.max(22, String(vouchers.length).length * 10 + 8);
+  const numberColumnWidth = Math.max(
+    22,
+    String(vouchers.length).length * 10 + 8,
+  );
   const valueColumnWidth = vouchers.reduce(
-    (width, voucher) => Math.max(
-      width,
-      money(
-        voucher.balance,
-        data.stores.find((store) => store.id === voucher.storeId)?.currency,
-      ).length * 8 + 12,
-    ),
+    (width, voucher) =>
+      Math.max(
+        width,
+        money(
+          voucher.balance,
+          data.stores.find((store) => store.id === voucher.storeId)?.currency,
+        ).length *
+          8 +
+          12,
+      ),
     64,
   );
-  const numberColumnStyle = compactOwnerColumns ? { width: numberColumnWidth } : columnStyle;
-  const valueColumnStyle = compactOwnerColumns ? { width: valueColumnWidth } : columnStyle;
+  const numberColumnStyle = compactOwnerColumns
+    ? { width: numberColumnWidth }
+    : columnStyle;
+  const valueColumnStyle = compactOwnerColumns
+    ? { width: valueColumnWidth }
+    : columnStyle;
   const validColumnStyle = compactOwnerColumns ? { width: 60 } : columnStyle;
-  const emailColumnStyle = compactOwnerColumns ? { flex: 1, minWidth: 180 } : columnStyle;
+  const emailColumnStyle = compactOwnerColumns
+    ? { flex: 1, minWidth: 180 }
+    : columnStyle;
   const actionColumnStyle = compactOwnerColumns ? { width: 60 } : columnStyle;
   function toggle(id: string) {
     setSelected(
@@ -151,7 +164,9 @@ export function Vouchers() {
           }}
         >
           <Row style={{ paddingHorizontal: 16, minHeight: 56, gap: 6 }}>
-            {owner && <Copy style={{ ...numberColumnStyle, fontSize: 14 }}>#</Copy>}
+            {owner && (
+              <Copy style={{ ...numberColumnStyle, fontSize: 14 }}>#</Copy>
+            )}
             {showVoucherCode && (
               <Copy style={{ ...columnStyle, fontSize: 14 }}>Voucher</Copy>
             )}
@@ -185,16 +200,28 @@ export function Vouchers() {
               accessibilityRole="button"
               accessibilityLabel="Sort vouchers by validity"
               onPress={() => sortBy("expiresAt")}
-              style={{ ...validColumnStyle, minHeight: 44, justifyContent: "center" }}
+              style={{
+                ...validColumnStyle,
+                minHeight: 44,
+                justifyContent: "center",
+              }}
             >
               <Copy style={{ fontSize: 14 }}>Valid ⌄</Copy>
             </Pressable>
             {showAssign && (
-              <Copy style={{ ...columnStyle, fontSize: 14, textAlign: "center" }}>
+              <Copy
+                style={{ ...columnStyle, fontSize: 14, textAlign: "center" }}
+              >
                 Assign
               </Copy>
             )}
-            <Copy style={{ ...actionColumnStyle, fontSize: 14, textAlign: "center" }}>
+            <Copy
+              style={{
+                ...actionColumnStyle,
+                fontSize: 14,
+                textAlign: "center",
+              }}
+            >
               {owner ? "Delete" : "Share"}
             </Copy>
           </Row>
@@ -211,7 +238,9 @@ export function Vouchers() {
               }}
             >
               {owner && (
-                <Copy style={{ ...numberColumnStyle, fontSize: 16 }}>{i + 1}</Copy>
+                <Copy style={{ ...numberColumnStyle, fontSize: 16 }}>
+                  {i + 1}
+                </Copy>
               )}
               {showVoucherCode && (
                 <Copy selectable style={{ ...columnStyle, fontSize: 13 }}>
@@ -219,10 +248,7 @@ export function Vouchers() {
                 </Copy>
               )}
               {owner && (
-                <Copy
-                  selectable
-                  style={{ ...emailColumnStyle, fontSize: 13 }}
-                >
+                <Copy selectable style={{ ...emailColumnStyle, fontSize: 13 }}>
                   {v.email || "Unassigned"}
                 </Copy>
               )}
@@ -462,6 +488,12 @@ export function GenerateVouchers({
   );
   const allowCard = cardPaymentsAllowed(data.user);
   const selectedPayment = payment === "card" && !allowCard ? "cash" : payment;
+  const onlinePayments = onlinePaymentsAvailable(data, store);
+  const savedCard = cardsForCafe(
+    data.cards,
+    store,
+    data.testingModeAvailable,
+  )[0];
   function choosePayment(next: "card" | "cash") {
     if (next !== payment) setCashReceived(false);
     setPayment(next);
@@ -512,6 +544,9 @@ export function GenerateVouchers({
           month: Number(month),
           year: Number(year),
           payment: selectedPayment,
+          ...(selectedPayment === "card" && savedCard
+            ? { savedCardId: savedCard.id }
+            : {}),
           ...(customer ? { cashAcknowledged: cashReceived } : { cashReceived }),
         },
         { "Idempotency-Key": key.current },
@@ -666,7 +701,7 @@ export function GenerateVouchers({
               {!purchase && (
                 <Choice
                   selected={selectedPayment === "card"}
-                  disabled={!allowCard}
+                  disabled={!allowCard || !onlinePayments || !savedCard}
                   onPress={() => choosePayment("card")}
                 >
                   Card / Apple Pay / Google Pay
@@ -693,7 +728,7 @@ export function GenerateVouchers({
               />
             ) : (
               <Small>
-                {data.paymentsEnabled
+                {onlinePayments
                   ? "Complete payment at secure checkout. Saved cards and eligible wallets will be available."
                   : "Card payments require the payment provider configuration."}
               </Small>
@@ -721,7 +756,7 @@ export function GenerateVouchers({
             style={{ width: 173, alignSelf: "flex-end" }}
             disabled={
               (selectedPayment === "cash" && !cashReceived) ||
-              (selectedPayment === "card" && !data.paymentsEnabled)
+              (selectedPayment === "card" && (!onlinePayments || !savedCard))
             }
             onPress={() => void submit()}
           >

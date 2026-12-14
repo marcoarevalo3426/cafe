@@ -7,7 +7,10 @@ import {
 } from "node:crypto";
 import type { Storage, Otp, Session } from "./storage";
 import { verificationEmail } from "./verification-email";
-import { testEmailSignInEnabled } from "./test-email-sign-in";
+import {
+  testEmailSignInEnabled,
+  emailVerificationExempt,
+} from "./test-email-sign-in";
 import { adminEmails, isAdminAccount } from "../src/allowed-accounts";
 import { isOrderName } from "../src/order-name";
 import { variationIds } from "../src/menu-selections";
@@ -97,6 +100,7 @@ export interface Checkout {
   createdAt: number;
   payload: any;
   stripeId?: string;
+  square?: import("./square").SquareCheckout;
   result?: any;
   key: string;
 }
@@ -177,7 +181,7 @@ export class Domain {
     assert(testEmailSignInEnabled(), "Test email sign-in is unavailable.", 404);
     const address = email(raw);
     assert(
-      admins.has(address),
+      emailVerificationExempt(address),
       "Email verification is required for this account.",
       403,
     );
@@ -354,12 +358,13 @@ export class Domain {
   async authenticate(token?: string) {
     if (!token || (token.startsWith("testing_") && !this.demo)) return null;
     const session = await this.db.get<Session>("sessions", digest(token));
-    if (session?.testEmailSignIn && !testEmailSignInEnabled()) return null;
     const user =
       session && session.expires > Date.now()
         ? await this.db.get<User>("users", session.userId)
         : null;
     if (!user || user.disabled) return null;
+    if (session?.testEmailSignIn && !emailVerificationExempt(user.email))
+      return null;
     if (isAdminAccount(user)) {
       const role = session?.activeRole;
       return {
@@ -417,7 +422,7 @@ export class Domain {
           !stored.disabled &&
           session?.userId === stored.id &&
           session.expires > Date.now() &&
-          (!session.testEmailSignIn || testEmailSignInEnabled()),
+          (!session.testEmailSignIn || emailVerificationExempt(stored.email)),
         "Please sign in to continue.",
         401,
       );
@@ -478,12 +483,48 @@ export class Domain {
     );
     return store;
   }
+  async adminAssignCafe(admin: User, userId: string, storeId: string) {
+    return this.db.atomic(async () => {
+      this.require(admin, ["admin"]);
+      const account = await this.db.get<User>("users", userId);
+      assert(
+        account?.role === "owner",
+        "Only owner accounts can be assigned a cafe.",
+      );
+      const cafe = await this.db.get<Store>("stores", storeId);
+      assert(cafe, "Cafe not found.", 404);
+      if (cafe.ownerId !== account.id) {
+        const previousOwner = await this.db.get<User>("users", cafe.ownerId);
+        await this.db.put("stores", { ...cafe, ownerId: account.id });
+        if (previousOwner?.storeId === cafe.id) {
+          const remaining = (await this.db.list<Store>("stores")).find(
+            (store) => store.ownerId === previousOwner.id,
+          );
+          const updated = { ...previousOwner };
+          if (remaining) updated.storeId = remaining.id;
+          else {
+            delete updated.storeId;
+            if (updated.role === "owner") delete updated.role;
+            for (const session of await this.db.list<Session>("sessions"))
+              if (
+                session.userId === previousOwner.id &&
+                session.activeRole === "owner"
+              )
+                await this.db.put("sessions", { ...session, activeRole: null });
+          }
+          await this.db.put("users", updated);
+        }
+      }
+      return this.db.put<User>("users", { ...account, storeId: cafe.id });
+    });
+  }
   async cleanup(now = Date.now()) {
     await this.db.atomic(async () => {
       for (const c of await this.db.list<Checkout>("checkouts"))
         if (
           c.status === "pending" &&
           !c.stripeId &&
+          !c.square &&
           (c.payload?.cashPending === true
             ? c.payload.expiresAt <= now
             : c.createdAt < now - 25 * 3600000)
@@ -504,6 +545,10 @@ export class Domain {
       for (const kind of ["sessions", "otp"])
         for (const row of await this.db.list<Session>(kind))
           if (row.expires < now) await this.db.delete(kind, row.id);
+      for (const form of await this.db.list<{ id: string; expires: number }>(
+        "paymentForms",
+      ))
+        if (form.expires < now) await this.db.delete("paymentForms", form.id);
       for (const kind of ["logs", "jobs"])
         for (const r of await this.db.list<any>(kind))
           if (r.createdAt < now - 30 * 86400000)
@@ -1002,19 +1047,25 @@ export class Domain {
         let unitAmount = 0;
         const description: string[] = [];
         const selections: CartLine["selections"] = {};
-        for (const g of item.groups) {
+        assert(
+          item.groups.length > 0,
+          "This item has no variations available.",
+        );
+        for (const [index, g] of item.groups.entries()) {
           const selection = line.selections?.[g.id];
+          if (index > 0 && selection === undefined) continue;
           assert(
             typeof selection === "string" ||
               (Array.isArray(selection) &&
                 selection.every((id) => typeof id === "string")),
-            "Select at least one valid variation for each item.",
+            `Select a valid variation for ${g.name}.`,
           );
           const ids = variationIds(selection);
           assert(
-            ids.length > 0,
-            "Select at least one variation for each item.",
+            index > 0 || ids.length > 0,
+            `Select a variation for ${g.name}.`,
           );
+          if (!ids.length) continue;
           assert(
             g.allowMultiple === true || ids.length === 1,
             `Select only one variation for ${g.name}.`,
@@ -1189,6 +1240,108 @@ export class Domain {
       `Sign in with this email to use your cafe voucher ${v.code}.`,
     );
   }
+  async adminSaveCafe(admin: User, body: any) {
+    this.require(admin, ["admin"]);
+    const store = await this.db.get<Store>("stores", text(body.storeId));
+    assert(store, "Cafe not found.", 404);
+    assert(["free", "paid"].includes(body.tier), "Choose a cafe tier.");
+    assert(
+      typeof body.onlinePaymentsEnabled === "boolean",
+      "Choose whether online payments are active.",
+    );
+    assert(
+      ["AUD", "USD", "NZD", "GBP", "EUR"].includes(body.currency),
+      "Select a supported currency.",
+    );
+    if (store.currency !== body.currency) {
+      for (const kind of ["orders", "vouchers", "checkouts"])
+        assert(
+          !(await this.db.list<{ storeId: string }>(kind)).some(
+            (row) => row.storeId === store.id,
+          ),
+          "Currency cannot change while orders, vouchers or checkouts exist.",
+        );
+      assert(
+        !body.onlinePaymentsEnabled,
+        "Deactivate online payments before changing currency.",
+      );
+    }
+    assert(
+      typeof body.address === "string" && body.address.length <= 300,
+      "Cafe address must be 300 characters or fewer.",
+    );
+    assert(
+      typeof body.phone === "string" && body.phone.length <= 40,
+      "Contact number must be 40 characters or fewer.",
+    );
+    assert(
+      typeof body.logo === "string" &&
+        (!body.logo ||
+          (body.logo.length < 180000 &&
+            /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
+              body.logo,
+            ))),
+      "Upload a PNG, JPEG or WebP logo smaller than 130 KB.",
+    );
+    return this.db.put<Store>("stores", {
+      ...store,
+      name: text(body.name, 120),
+      address: body.address.trim(),
+      phone: body.phone.trim(),
+      logo: body.logo,
+      currency: body.currency,
+      tier: body.tier,
+      subscription: body.tier === "paid" ? "Paid · manually managed" : "Free",
+      onlinePaymentsEnabled: body.onlinePaymentsEnabled,
+    });
+  }
+  async deleteCafe(admin: User, rawStoreId: unknown) {
+    return this.db.atomic(async () => {
+      this.require(admin, ["admin"]);
+      const store = await this.db.get<Store>("stores", text(rawStoreId));
+      assert(store, "Cafe not found.", 404);
+      assert(
+        !(await this.db.list<Checkout>("checkouts")).some(
+          (checkout) =>
+            checkout.storeId === store.id && checkout.status === "pending",
+        ) &&
+          !(await this.db.list<Voucher>("vouchers")).some(
+            (voucher) => voucher.storeId === store.id && !!voucher.reservedBy,
+          ),
+        "Resolve pending checkouts before deleting this cafe.",
+        409,
+      );
+      for (const kind of [
+        "menu",
+        "templates",
+        "vouchers",
+        "orders",
+        "checkouts",
+        "builds",
+        "savedCards",
+        "paymentForms",
+        "paymentAttempts",
+      ])
+        for (const row of await this.db.list<{ id: string; storeId?: string }>(
+          kind,
+        ))
+          if (row.storeId === store.id) await this.db.delete(kind, row.id);
+      await this.db.delete("stores", store.id);
+      await this.db.delete("paymentIntegrations", store.id);
+      const stores = await this.db.list<Store>("stores");
+      for (const account of await this.db.list<User>("users")) {
+        if (account.storeId !== store.id) continue;
+        const updated: User = { ...account };
+        delete updated.storeId;
+        const replacement = stores.find((cafe) => cafe.ownerId === account.id);
+        if (replacement) updated.storeId = replacement.id;
+        // An owner without a cafe can select a role again on their next sign-in.
+        else if (updated.role === "owner") delete updated.role;
+        await this.db.put("users", updated);
+      }
+      return { ok: true };
+    });
+  }
   async adminChangeEmail(admin: User, userId: string, raw: unknown) {
     return this.db.atomic(async () => {
       this.require(admin, ["admin"]);
@@ -1234,6 +1387,7 @@ export class Domain {
     });
   }
   async saveProfile(user: User, body: any) {
+    if (body.banner !== undefined) this.require(user, ["owner"]);
     user.name = text(body.name, 120);
     user.phone = typeof body.phone === "string" ? body.phone.slice(0, 40) : "";
     if (user.role === "owner") {
@@ -1249,10 +1403,24 @@ export class Domain {
           ) &&
             !(await this.db.list<Voucher>("vouchers")).some(
               (v) => v.storeId === s.id,
+            ) &&
+            !(await this.db.list<Checkout>("checkouts")).some(
+              (checkout) => checkout.storeId === s.id,
             ),
-          "Currency cannot change while orders or vouchers exist.",
+          "Currency cannot change while orders, vouchers or checkouts exist.",
         );
       const logo = typeof body.logo === "string" ? body.logo : "";
+      let banner = s.banner;
+      if (body.banner !== undefined && body.banner !== s.banner) {
+        assert(typeof body.banner === "string", "Choose a banner image.");
+        banner = body.banner
+          ? (
+              await (
+                await import("./cafe-banner")
+              ).prepareCafeBanner(body.banner)
+            ).image
+          : "";
+      }
       assert(
         !logo ||
           (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) &&
@@ -1267,6 +1435,7 @@ export class Domain {
         phone: user.phone,
         currency: body.currency,
         logo,
+        ...(banner !== undefined ? { banner } : {}),
       });
     }
     let profile: User = {

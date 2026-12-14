@@ -25,3 +25,8 @@ hosting/
 .aws-data-*.json
 # Local browser proof can contain redeemable voucher codes.
 docs/*.jpg
+
+# Private exports, credentials and cross-account migration archives.
+migration-bundles/
+*.cafe-backup
+*.migration-key

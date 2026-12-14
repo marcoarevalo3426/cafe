@@ -1,0 +1,1 @@
+`cafe-banner.heic` is a synthetic 128 × 64 RGB gradient generated for this project and encoded with macOS `sips`. It contains no photograph, personal information or third-party artwork. It verifies actual HEIC decoding and WebP conversion.

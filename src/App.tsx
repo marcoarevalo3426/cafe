@@ -48,11 +48,12 @@ import { Vouchers, GenerateVouchers } from "./Vouchers";
 import { MyCafe, CafeMenu, MenuItemScreen, Cart, Success } from "./Customer";
 import { Profile, Settings, PaymentMethods, Feedback } from "./Account";
 import Admin from "./Admin";
-import TestingMode from "./TestingMode";
+import { SquareIntegrationPage } from "./CafeSettings";
 import { APP_NAME } from "./brand";
 import { reorderCart } from "./reorder";
 import { orderAge } from "./order-age";
 import AppLogo from "./AppLogo";
+import CartIcon from "./CartIcon";
 const initial: Bootstrap = {
   user: null,
   stores: [],
@@ -113,9 +114,29 @@ export default function App() {
     const n = ++generation.current;
     const next = scopeBootstrap(await api<Bootstrap>("/bootstrap"));
     if (n === generation.current) {
+      const previous = current.current;
+      if (
+        previous.user &&
+        (!next.user ||
+          (previous.user.role === "owner" &&
+            (previous.user.storeId !== next.user.storeId ||
+              next.user.role !== "owner")))
+      ) {
+        setCart([]);
+        setSelectedItem(null);
+        setLastOrder(null);
+        setSelectedVoucherPurchase(null);
+        stack.current = [];
+        setDrawer(false);
+        setPage(home(next));
+      }
       current.current = next;
       setData(next);
-      setStore((s) => s || next.stores[0]?.id || "");
+      setStore((s) =>
+        next.user?.role === "owner"
+          ? (next.user.storeId ?? "")
+          : s || next.stores[0]?.id || "",
+      );
     }
   }, []);
   const nav = useCallback((next: string) => {
@@ -205,7 +226,9 @@ export default function App() {
             setPage("Vouchers");
           }
           await refresh();
-        } else
+        } else if (r.status === "cancelled")
+          setMessage("Payment cancelled. Your vouchers have been released.");
+        else
           setMessage(
             "Payment is still pending. Please check your account shortly.",
           );
@@ -400,9 +423,6 @@ export default function App() {
             </Copy>
           </Pressable>
         )}
-        {!!data.user &&
-          data.accountRoles?.includes("admin") &&
-          data.user.role !== "admin" && <TestingMode />}
         <Pressable
           accessibilityRole="button"
           onPress={() => (data.user ? void run(logout) : nav("Sign up"))}
@@ -473,6 +493,16 @@ export default function App() {
     case "Management":
       content = <Admin />;
       break;
+    case "Payment integration": {
+      const cafe = data.stores.find((store) => store.id === data.user?.storeId);
+      content =
+        owner && cafe ? (
+          <SquareIntegrationPage store={cafe} />
+        ) : (
+          <Empty>Select your cafe in the owner account.</Empty>
+        );
+      break;
+    }
     case "My Cafe":
       content = <MyCafe />;
       break;
@@ -561,6 +591,24 @@ export default function App() {
                   borderBottomWidth: 0,
                 }}
               >
+                {cart.length > 0 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`View cart, ${cart.reduce((total, line) => total + line.quantity, 0)} items`}
+                    onPress={() => nav("View cart")}
+                    style={{
+                      position: "absolute",
+                      top: 19,
+                      right: 66,
+                      width: 44,
+                      height: 44,
+                      justifyContent: "center",
+                      alignItems: "center",
+                    }}
+                  >
+                    <CartIcon />
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Open navigation"
@@ -626,8 +674,8 @@ export default function App() {
                     style={{
                       position: "absolute",
                       bottom: 54,
-                      left: 90,
-                      right: 90,
+                      left: cart.length > 0 ? 110 : 90,
+                      right: cart.length > 0 ? 110 : 90,
                       height: 30,
                       alignItems: "center",
                       justifyContent: "center",
@@ -636,7 +684,7 @@ export default function App() {
                     <AppLogo
                       uri={headerLogo}
                       label={owner ? "Cafe logo" : "App logo"}
-                      maxWidth={width - 180}
+                      maxWidth={width - (cart.length > 0 ? 220 : 180)}
                     />
                   </View>
                 )}
@@ -663,7 +711,13 @@ export default function App() {
                   <View
                     style={{
                       width: "100%",
-                      maxWidth: desktop ? (page === "Orders" ? 700 : 760) : 760,
+                      maxWidth: desktop
+                        ? page === "Orders"
+                          ? 700
+                          : page === "Management"
+                            ? 1200
+                            : 760
+                        : 760,
                       alignSelf: "center",
                       flex: 1,
                     }}

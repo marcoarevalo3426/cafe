@@ -21,7 +21,7 @@ function clean(value: any): any {
     Object.entries(value)
       .filter(
         ([key]) =>
-          !/stripe|smtp|password|secret|token|credential|paymentMethodId/i.test(
+          !/stripe|square|smtp|password|secret|token|credential|paymentMethodId/i.test(
             key,
           ),
       )
@@ -31,7 +31,9 @@ function clean(value: any): any {
 
 export function prepareBusinessData(source: BusinessData): BusinessData {
   assert(
-    !(source.checkouts ?? []).some((c) => c.status === "pending" && c.stripeId),
+    !(source.checkouts ?? []).some(
+      (c) => c.status === "pending" && (c.stripeId || c.square),
+    ),
     "Finish local provider payments before copying the database.",
   );
   const output: BusinessData = {};

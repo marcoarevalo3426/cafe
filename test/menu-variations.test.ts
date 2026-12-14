@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Database } from "./support/database";
 import { Domain } from "../server/domain";
-import { selectedVariations, selectVariation } from "../src/menu-selections";
+import {
+  selectedVariations,
+  selectVariation,
+  hasRequiredVariation,
+} from "../src/menu-selections";
 import { reorderCart } from "../src/reorder";
 import type { CartLine, MenuItem, Order, User } from "../src/types";
 
@@ -125,6 +129,56 @@ test("variation selection replaces choices by default and toggles choices only f
   assert.deepEqual(selectVariation(group, "shot", "oat"), ["shot", "oat"]);
   assert.deepEqual(selectVariation(group, ["shot", "oat"], "shot"), ["oat"]);
   assert.deepEqual(selectVariation(group, ["shot"], "shot"), []);
+  assert.deepEqual(
+    selectVariation(
+      { ...group, allowMultiple: false },
+      ["shot"],
+      "shot",
+      false,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    selectVariation({ ...group, allowMultiple: false }, ["shot"], "oat", false),
+    ["oat"],
+  );
+});
+
+test("only the first item group is required and optional groups can be absent or cleared", async (t) => {
+  const { db, d, draft, item } = await setup(t);
+  assert.equal(hasRequiredVariation(item, {}), false);
+  assert.equal(hasRequiredVariation(item, { extras: ["shot"] }), false);
+  assert.equal(hasRequiredVariation(item, { size: ["missing"] }), false);
+  assert.equal(hasRequiredVariation(item, { size: ["regular"] }), true);
+  const cases: CartLine["selections"][] = [
+    { size: "regular" },
+    { size: ["regular"], extras: [] },
+  ];
+  for (const [index, selections] of cases.entries()) {
+    const checkout = await draft(selections, `first-only-${index}`);
+    assert.equal(checkout.payload.total, 1040);
+    assert.equal(checkout.payload.lines[0].description, "Regular");
+    assert.equal(checkout.payload.lines[0].unitAmount, 520);
+    assert.deepEqual(selectedVariations(item, selections), [
+      item.groups[0].variations[0],
+    ]);
+    const order: Order = await d.fulfill(checkout.id, "voucher");
+    assert.equal(order.total, 1040);
+    assert.deepEqual(order.lines[0].selections, { size: selections.size });
+    const again = reorderCart(order, [item]);
+    assert.deepEqual(again.unavailable, []);
+    assert.deepEqual(again.lines[0].selections, { size: selections.size });
+  }
+  await db.put("menu", {
+    ...item,
+    groups: item.groups.map((group) => ({ ...group, allowMultiple: false })),
+  });
+  const single = await draft(
+    { size: "regular", extras: [] },
+    "single-optional-empty",
+  );
+  assert.equal(single.payload.total, 1040);
+  await d.cancelCheckout(single.id);
 });
 
 test("menu saves, templates and bootstrap retain the per-group multiple selection setting", async (t) => {
@@ -215,7 +269,8 @@ test("checkout rejects empty, duplicate, foreign and malformed variations before
   const before = await db.list("checkouts");
   const invalid = [
     {},
-    { size: ["regular"], extras: [] },
+    { size: [], extras: ["shot"] },
+    { extras: ["shot"] },
     { size: ["regular"], extras: ["shot", "shot"] },
     { size: ["regular"], extras: ["missing"] },
     { size: ["regular"], extras: ["regular"] },

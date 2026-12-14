@@ -8,6 +8,7 @@ import {
   Section,
   Btn,
   Field,
+  Select,
   Choice,
   Empty,
   Link,
@@ -17,13 +18,15 @@ import { money, type CartLine, type VerifiedVoucher } from "./types";
 import { VoucherCodeField } from "./VoucherCodeField";
 import { cleanOrderName, isOrderName } from "./order-name";
 import { MenuVariations } from "./MenuVariations";
-import { selectedVariations, variationIds } from "./menu-selections";
+import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
+import { selectedVariations, hasRequiredVariation } from "./menu-selections";
 import {
   cardPaymentsAllowed,
   cardPaymentsDisabledMessage,
 } from "./payment-policy";
 import { api, requestKey } from "./api";
 import { externalLink, openLink } from "./platform";
+import { onlinePaymentsAvailable, cardsForCafe } from "./online-payments";
 import {
   cartVoucherBalance,
   cartPaymentMethod,
@@ -59,6 +62,7 @@ export function MyCafe() {
         {cafes.map((s) => (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={s.name}
             key={s.id}
             onPress={() => {
               setStoreId(s.id);
@@ -70,11 +74,13 @@ export function MyCafe() {
               flexGrow: 1,
               backgroundColor: "#d9d9d9",
               borderRadius: 10,
+              overflow: "hidden",
               justifyContent: "center",
               alignItems: "center",
               padding: 16,
             }}
           >
+            <CafeButtonBackground uri={s.banner} />
             <Copy style={{ fontWeight: "600" }}>{s.name}</Copy>
           </Pressable>
         ))}
@@ -91,6 +97,10 @@ export function CafeMenu() {
   const categories = ["All", ...new Set(menu.map((m) => m.category))];
   return (
     <Section>
+      <CafeBanner
+        uri={store?.banner}
+        label={`${store?.name ?? "Cafe"} banner`}
+      />
       <Copy style={{ fontSize: 20, fontWeight: "600" }}>
         {store?.name ?? "Cafe"}
       </Copy>
@@ -193,8 +203,10 @@ export function MenuItemScreen() {
   const total =
     selected.reduce((sum, variation) => sum + variation.amount, 0) * quantity;
   function add() {
-    if (item!.groups.some((g) => !variationIds(choices[g.id]).length)) {
-      notice("Select at least one variation for each item.");
+    if (!hasRequiredVariation(item!, choices)) {
+      notice(
+        `Select a variation for ${item!.groups[0]?.name ?? "the first item group"}.`,
+      );
       return;
     }
     setCart([
@@ -208,10 +220,11 @@ export function MenuItemScreen() {
       <Copy style={{ fontSize: 24, fontWeight: "600" }}>
         {item.subcategory}
       </Copy>
-      {item.groups.map((g) => (
+      {item.groups.map((g, index) => (
         <MenuVariations
           key={g.id}
           group={g}
+          required={index === 0}
           selection={choices[g.id]}
           currency={data.stores.find((s) => s.id === storeId)?.currency}
           onChange={(ids) =>
@@ -309,6 +322,11 @@ export function Cart() {
     useState<VerifiedVoucher | null>(null);
   const store = data.stores.find((s) => s.id === storeId);
   let total = 0;
+  const onlinePayments = onlinePaymentsAvailable(data, store);
+  const savedCards = cardsForCafe(data.cards, store, data.testingModeAvailable);
+  const [cardChoice, setCardChoice] = useState("");
+  const savedCard =
+    savedCards.find((card) => card.id === cardChoice) ?? savedCards[0];
   const rows = cart.map((line, index) => {
     const item = data.menu.find((m) => m.id === line.itemId);
     const variants = item ? selectedVariations(item, line.selections) : [];
@@ -325,11 +343,20 @@ export function Cart() {
     verifiedVoucher,
   );
   const allowCard = cardPaymentsAllowed(data.user);
-  const selectedPayment = allowCard
+  const preferredPayment = allowCard
     ? cartPaymentMethod(balance, storeId, paymentChoice)
     : balance > 0
       ? "voucher"
       : null;
+  const selectedPayment =
+    preferredPayment !== "voucher" &&
+    (!onlinePayments ||
+      !allowCard ||
+      (preferredPayment === "card" && !savedCard))
+      ? balance > 0
+        ? "voucher"
+        : null
+      : preferredPayment;
   const useVoucher = selectedPayment === "voucher";
   const applied = useVoucher ? Math.min(total, balance) : 0;
   const remaining = total - applied;
@@ -337,7 +364,8 @@ export function Cart() {
     if (
       pending ||
       (method === "voucher" && balance <= 0) ||
-      (method === "card" && !allowCard)
+      (method !== "voucher" && (!allowCard || !onlinePayments)) ||
+      (method === "card" && !savedCard)
     )
       return;
     setPaymentChoice({ storeId, method });
@@ -346,8 +374,21 @@ export function Cart() {
   async function submit() {
     await run(async () => {
       if (!cart.length) throw new Error("Your cart is empty.");
+      for (const { item, line } of rows)
+        if (item && !hasRequiredVariation(item, line.selections))
+          throw new Error(
+            `Select a variation for ${item.groups[0]?.name ?? "the first item group"} in ${item.subcategory}.`,
+          );
       if (!allowCard && remaining > 0)
         throw new Error(cardPaymentsDisabledMessage);
+      if (
+        remaining > 0 &&
+        (selectedPayment === "card" || useVoucher) &&
+        !savedCard
+      )
+        throw new Error(
+          "Save a card in Payment method before choosing Card payment.",
+        );
       if (!isOrderName(orderName))
         throw new Error(
           "Enter a name using letters and spaces (maximum 20 characters).",
@@ -363,7 +404,13 @@ export function Cart() {
           ...(useVoucher && verifiedVoucher?.storeId === storeId
             ? { voucherCode: verifiedVoucher.code }
             : {}),
-          payment: "card",
+          payment:
+            selectedPayment === "apple-pay" || selectedPayment === "google-pay"
+              ? selectedPayment
+              : "card",
+          ...((selectedPayment === "card" || useVoucher) && savedCard
+            ? { savedCardId: savedCard.id }
+            : {}),
         },
         { "Idempotency-Key": key.current },
       );
@@ -439,10 +486,11 @@ export function Cart() {
               </Link>
               {editIndex === index && (
                 <Box>
-                  {item?.groups.map((g) => (
+                  {item?.groups.map((g, groupIndex) => (
                     <MenuVariations
                       key={g.id}
                       group={g}
+                      required={groupIndex === 0}
                       selection={line.selections[g.id]}
                       currency={store?.currency}
                       disabled={!!pending}
@@ -480,7 +528,7 @@ export function Cart() {
               )}
               <Row>
                 <Btn
-                  small
+                  circle
                   outline
                   disabled={!!pending || line.quantity === 1}
                   label={`Decrease ${item?.subcategory} quantity`}
@@ -497,7 +545,7 @@ export function Cart() {
                 </Btn>
                 <Copy>{line.quantity}</Copy>
                 <Btn
-                  small
+                  circle
                   outline
                   disabled={!!pending || line.quantity === 99}
                   label={`Increase ${item?.subcategory} quantity`}
@@ -554,14 +602,62 @@ export function Cart() {
             </Choice>
             <Choice
               selected={selectedPayment === "card"}
-              disabled={!!pending || !allowCard}
+              disabled={
+                !!pending || !allowCard || !onlinePayments || !savedCard
+              }
               onPress={() => selectPayment("card")}
             >
-              {data.cards.length
-                ? "Use existing card / Apple Pay / Google Pay"
-                : "Card / Apple Pay / Google Pay"}
+              Card payment
+            </Choice>
+            <Choice
+              selected={selectedPayment === "apple-pay"}
+              disabled={
+                !!pending ||
+                !allowCard ||
+                !onlinePayments ||
+                store?.paymentProvider !== "square"
+              }
+              onPress={() => selectPayment("apple-pay")}
+            >
+              Apple Pay
+            </Choice>
+            <Choice
+              selected={selectedPayment === "google-pay"}
+              disabled={
+                !!pending ||
+                !allowCard ||
+                !onlinePayments ||
+                store?.paymentProvider !== "square"
+              }
+              onPress={() => selectPayment("google-pay")}
+            >
+              Google Pay
             </Choice>
           </View>
+          {!onlinePayments && (
+            <Small>
+              Online payments are inactive for this cafe. Card, Apple Pay and
+              Google Pay are unavailable.
+            </Small>
+          )}
+          {!savedCard && (
+            <Small>Save a card in Payment method to enable Card payment.</Small>
+          )}
+          {!!savedCards.length &&
+            (selectedPayment === "card" || (useVoucher && remaining > 0)) && (
+              <Select
+                label="Saved card"
+                value={savedCard.id}
+                onChange={(value) => {
+                  setCardChoice(value);
+                  key.current = requestKey();
+                }}
+                options={savedCards.map((card) => ({
+                  value: card.id,
+                  label: `${card.brand.toUpperCase()} •••• ${card.last4}${card.provider === "testing" ? " · Test card" : ""}`,
+                }))}
+              />
+            )}
           {!allowCard && <Small>{cardPaymentsDisabledMessage}</Small>}
           {useVoucher && applied > 0 && (
             <Small>
@@ -573,7 +669,11 @@ export function Cart() {
           <Row accessibilityLiveRegion="polite">
             <Copy style={{ flex: 1, fontWeight: "600" }}>
               {allowCard
-                ? "Remaining to pay by card"
+                ? selectedPayment === "apple-pay"
+                  ? "Remaining to pay by Apple Pay"
+                  : selectedPayment === "google-pay"
+                    ? "Remaining to pay by Google Pay"
+                    : "Remaining to pay by card"
                 : "Additional voucher balance needed"}
             </Copy>
             <Copy style={{ fontWeight: "600" }}>
@@ -584,15 +684,15 @@ export function Cart() {
             <>
               {useVoucher && (
                 <Small>
-                  Your remaining balance will be paid by Card / Apple Pay /
-                  Google Pay at checkout.
+                  The remaining balance requires a saved card and active online
+                  payments.
                 </Small>
               )}
               <Link disabled={!!pending} onPress={() => nav("Payment method")}>
-                Add Credit Card
+                Add or manage saved cards
               </Link>
               <Small>
-                {data.paymentsEnabled
+                {onlinePayments
                   ? "Available wallets and saved cards appear at secure checkout."
                   : "Card payments are not configured. An order can be placed using vouchers that cover the full total."}
               </Small>
@@ -637,7 +737,11 @@ export function Cart() {
             <Btn
               disabled={
                 !isOrderName(orderName) ||
-                (remaining > 0 && (!data.paymentsEnabled || !allowCard))
+                (remaining > 0 &&
+                  (!onlinePayments ||
+                    !allowCard ||
+                    !selectedPayment ||
+                    ((selectedPayment === "card" || useVoucher) && !savedCard)))
               }
               onPress={() => void submit()}
             >

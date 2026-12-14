@@ -28,6 +28,8 @@
     "test:mysql": "node --import tsx scripts/test-mysql.ts",
     "build:aws": "node scripts/build-aws.mjs",
     "deploy:aws": "npm run build:aws && node scripts/deploy-aws.mjs",
+    "bundle:aws": "node scripts/export-aws-migration.mjs",
+    "restore:aws": "node scripts/restore-aws-account.mjs",
     "test:dynamodb": "node scripts/test-dynamodb.mjs"
   },
   "dependencies": {
@@ -53,6 +55,7 @@
     "expo-updates": "~58.0.22",
     "express": "^5.1.0",
     "express-rate-limit": "^8.2.1",
+    "heic-decode": "2.1.0",
     "helmet": "^8.1.0",
     "mysql2": "3.24.6",
     "nodemailer": "10.5.0",
@@ -61,11 +64,13 @@
     "react-native": "latest",
     "react-native-svg": "15.16.0",
     "react-native-web": "latest",
+    "sharp": "0.35.6",
     "stripe": "latest",
     "tsx": "latest"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
+    "@types/heic-decode": "2.0.1",
     "@types/node": "^24.0.0",
     "@types/react": "latest",
     "@types/react-dom": "latest",
