@@ -1,0 +1,31 @@
+src/App.tsx
+  s_28d8a426d303da::t_240d5151be540c 545
+  s_28d8a426d303da::t_b18eadc0d01afd 426-430
+  s_28d8a426d303da::t_fc0d20520990f5 424-425
+src/context.ts
+  s_28d8a426d303da::t_240d5151be540c 14
+src/Customer.tsx
+  s_28d8a426d303da::t_41bd608d447c63 625-642,646,648,659-660
+  s_28d8a426d303da::t_71d9ddef3d02ea 623-624,643-645,647,649-652,661,664-666
+  s_28d8a426d303da::t_240d5151be540c 348,662,714,726-727,735-736
+  s_28d8a426d303da::t_654424ad2f98fa 663
+  s_28d8a426d303da::t_1779c1d9f612c4 657
+  s_28d8a426d303da::t_244bead2188ed4 718-725,728-734
+  s_28d8a426d303da::t_de696be3612fae 17,653-656,658
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "06b60d8f37ccce0cf98ad0dce91b11d935ad8054",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
