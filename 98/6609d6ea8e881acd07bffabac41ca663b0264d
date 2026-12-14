@@ -1,0 +1,52 @@
+docs/GUEST-CHECKOUT.md
+  s_28d8a426d303da::t_fc5bf448b7de04 11-13
+test/cart-payment.test.ts
+  s_28d8a426d303da::t_32051fc3d7d152 31-35,38,45,49,53,59-60,63-65,174
+  s_28d8a426d303da::t_83c97780c9d52f 163
+src/coffee-icon.ts
+  s_28d8a426d303da::t_48700bd51ae3c9 1-2,4
+src/coffee-cup-artwork.ts
+  s_28d8a426d303da::t_b40a703fb74c4e 1-2,7
+  s_28d8a426d303da::t_2e2ba4fc73f4ef 3-6
+docs/COFFEE-REWARDS-ARTWORK.md
+  s_28d8a426d303da::t_2e2ba4fc73f4ef 1,3,5-6,8,10,12
+server/app.ts
+  s_28d8a426d303da::t_959ae5f7bab04f 655
+docs/loyalty-cup-prompts.txt
+  s_28d8a426d303da::t_2e2ba4fc73f4ef 1-10
+src/App.tsx
+  s_28d8a426d303da::t_faa06c94bc3de9 350
+public/design/loyalty-cup-black.svg
+  s_28d8a426d303da::t_b40a703fb74c4e 1
+src/cart-payment.ts
+  s_28d8a426d303da::t_959ae5f7bab04f 46,53
+public/design/loyalty-cup-white.svg
+  s_28d8a426d303da::t_b40a703fb74c4e 1
+src/Customer.tsx
+  s_28d8a426d303da::t_959ae5f7bab04f 428,432,459,474,920,960-962,968-971,985-986,1001-1002,1010-1012
+  s_28d8a426d303da::t_fc5bf448b7de04 429-431,782-784,801-802,826-834,933-935,954-958,973-984,987-1000,1004-1006,1013-1014,1018-1019,1021
+src/Vouchers.tsx
+  s_28d8a426d303da::t_58a8badf26118d 34,482-484,490,493,495-500,615-619,621-626,631-636,638-648,654-655,659-665,669-670,723,762,886
+  s_28d8a426d303da::t_2e2ba4fc73f4ef 448,627-630,649-653,656-658,666-668
+  s_28d8a426d303da::t_8624e2626abe23 765-767
+  s_28d8a426d303da::t_3b5f01da22d9a0 494,620,637
+test/saved-cards.test.ts
+  s_28d8a426d303da::t_4da70b2324b34e 401-410
+  s_28d8a426d303da::t_83c97780c9d52f 411,414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "986609d6ea8e881acd07bffabac41ca663b0264d",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
