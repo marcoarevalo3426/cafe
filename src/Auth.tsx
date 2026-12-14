@@ -5,7 +5,7 @@ import { api, setSession } from "./api";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
 import { accountChoices } from "./account-choices";
-import { APP_NAME } from "./brand";
+import { APP_LOADING_TEXT } from "./brand";
 export default function Auth() {
   const { data, refresh, nav, run, setStoreId, logout } = useApp();
   const [stage, setStage] = useState<"email" | "role">(
@@ -86,7 +86,7 @@ export default function Auth() {
             <Copy
               style={{ fontSize: 20, fontWeight: "700", textAlign: "center" }}
             >
-              {APP_NAME}
+              {APP_LOADING_TEXT}
             </Copy>
             <Field
               label="Email"
@@ -113,7 +113,7 @@ export default function Auth() {
               />
             )}
             <Btn disabled={busy} onPress={() => void send()}>
-              {busy ? "Please wait…" : "Sign in / Sign up"}
+              {busy ? APP_LOADING_TEXT : "Sign in / Sign up"}
             </Btn>
             {error && <ErrorText>{error}</ErrorText>}
           </>

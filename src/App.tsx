@@ -58,7 +58,7 @@ import { homePage as home, publicPages, navigationItems } from "./navigation";
 import { Profile, Settings, PaymentMethods, Feedback } from "./Account";
 import Admin from "./Admin";
 import { SquareIntegrationPage } from "./CafeSettings";
-import { APP_NAME } from "./brand";
+import { APP_NAME, APP_LOADING_TEXT } from "./brand";
 import { reorderCart } from "./reorder";
 import { orderAge } from "./order-age";
 import AppLogo from "./AppLogo";
@@ -566,7 +566,7 @@ export default function App() {
             }}
           >
             <ActivityIndicator color="#2c2c2c" size="large" />
-            <Copy>Loading {APP_NAME}…</Copy>
+            <Copy>{APP_LOADING_TEXT}</Copy>
           </View>
         ) : fatal ? (
           <Section
