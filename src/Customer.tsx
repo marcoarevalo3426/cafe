@@ -591,7 +591,6 @@ export function Cart() {
                 key.current = requestKey();
               }}
             />
-            <Small>Required. Letters and spaces, up to 20 characters.</Small>
           </Box>
           {guest && (
             <Box style={{ gap: 8 }}>
@@ -608,10 +607,6 @@ export function Cart() {
                 autoCapitalize="none"
                 autoComplete="email"
               />
-              <Small>
-                Checkout as a guest. No account or password is required to place
-                your order.
-              </Small>
             </Box>
           )}
           {rows.map(({ line, index, item, unit, variants }) => (
@@ -631,12 +626,6 @@ export function Cart() {
               </Row>
               <Small>{variants.map((v) => v!.name).join(", ")}</Small>
               {line.note && <Small>Note: {line.note}</Small>}
-              <Link
-                disabled={!!pending}
-                onPress={() => setEditIndex(editIndex === index ? null : index)}
-              >
-                Modify item
-              </Link>
               {editIndex === index && (
                 <Box>
                   {item?.groups.map((g, groupIndex) => (
@@ -679,7 +668,7 @@ export function Cart() {
                   />
                 </Box>
               )}
-              <Row>
+              <Row style={{ flexWrap: "wrap" }}>
                 <Btn
                   circle
                   outline
@@ -713,15 +702,25 @@ export function Cart() {
                 >
                   +
                 </Btn>
-                <Link
-                  disabled={!!pending}
-                  onPress={() => {
-                    key.current = requestKey();
-                    setCart(cart.filter((_, i) => i !== index));
-                  }}
-                >
-                  Remove
-                </Link>
+                <Row>
+                  <Link
+                    disabled={!!pending}
+                    onPress={() => {
+                      key.current = requestKey();
+                      setCart(cart.filter((_, i) => i !== index));
+                    }}
+                  >
+                    Remove
+                  </Link>
+                  <Link
+                    disabled={!!pending}
+                    onPress={() =>
+                      setEditIndex(editIndex === index ? null : index)
+                    }
+                  >
+                    Modify item
+                  </Link>
+                </Row>
               </Row>
             </Box>
           ))}
@@ -798,9 +797,6 @@ export function Cart() {
               Google Pay
             </Choice>
           </View>
-          {!selectedPayment && (
-            <Small>Choose a payment method to continue.</Small>
-          )}
           {showCoffeeReward && !pending && calculatedRewardAmount <= 0 && (
             <Small>
               Add a coffee to your cart to use your free coffee reward.
