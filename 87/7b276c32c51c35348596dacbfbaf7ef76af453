@@ -1,0 +1,22 @@
+src/AccountInvitation.tsx
+  s_28d8a426d303da::t_7404cc340f9822 42
+src/Customer.tsx
+  s_28d8a426d303da::t_508c48bb3004e6 1013-1015,1018-1020,1022-1024
+  s_28d8a426d303da::t_7404cc340f9822 998-999,1001,1005
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "877b276c32c51c35348596dacbfbaf7ef76af453",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
