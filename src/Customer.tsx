@@ -167,18 +167,15 @@ export function CafeMenu() {
         </Copy>
       </Row>
       {store?.address && (
-        <Box style={{ gap: 0 }}>
-          <Small>{store.address}</Small>
-          <Link
-            onPress={() =>
-              void externalLink(
-                `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`,
-              )
-            }
-          >
-            Locate on map
-          </Link>
-        </Box>
+        <Link
+          onPress={() =>
+            void externalLink(
+              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`,
+            )
+          }
+        >
+          {store.address}
+        </Link>
       )}
       <CoffeeRewards storeId={storeId} />
       <ScrollView
