@@ -22,12 +22,7 @@ export default function CoffeeRewards({ storeId }: { storeId: string }) {
     Math.max(26, (Math.min(width, 760) - 100 - target * 8) / (target + 1) - 2),
   );
   return (
-    <Box
-      style={{
-        paddingVertical: 20,
-        gap: 16,
-      }}
-    >
+    <Box>
       <Copy style={{ fontSize: 20, fontWeight: "700" }}>
         {rewardAvailable
           ? "Get your free coffee today"
@@ -70,11 +65,9 @@ export default function CoffeeRewards({ storeId }: { storeId: string }) {
           </Copy>
         </View>
       </Row>
-      {(!customer || rewardAvailable) && (
+      {rewardAvailable && (
         <Small style={{ color: "#000" }}>
-          {!customer
-            ? "Buy coffee and create an account after checkout to collect your stamps."
-            : `${progress!.available} free ${progress!.available === 1 ? "coffee" : "coffees"} ready. Choose Use FREE coffee reward in your cart to redeem one.`}
+          {`${progress!.available} free ${progress!.available === 1 ? "coffee" : "coffees"} ready. Choose Use FREE coffee reward in your cart to redeem one.`}
         </Small>
       )}
       {!!progress?.reserved && (
