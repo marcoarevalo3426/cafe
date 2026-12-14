@@ -1,0 +1,39 @@
+src/Vouchers.tsx
+  s_28d8a426d303da::t_dd104b9dc85ecd 50,181,199,206-207,222
+src/types.ts
+  s_28d8a426d303da::t_dd4c98d608a716 89-90
+server/domain.ts
+  s_28d8a426d303da::t_dd4c98d608a716 1454-1459,1462-1487
+  s_28d8a426d303da::t_a55a71889b4cee 1460-1461
+server/app.ts
+  s_28d8a426d303da::t_dd4c98d608a716 431-434
+src/order-notifications.ts
+  s_28d8a426d303da::t_b8e73285ceaf50 1-19
+server/integrations.ts
+  s_28d8a426d303da::t_dd4c98d608a716 125
+src/App.tsx
+  s_28d8a426d303da::t_a55a71889b4cee 758
+  s_28d8a426d303da::t_dd104b9dc85ecd 66
+src/OrderReadyNotification.tsx
+  s_28d8a426d303da::t_b8e73285ceaf50 1-28,34-38,41-43,47-49
+  s_28d8a426d303da::t_a55a71889b4cee 29-33,39-40,44-46
+test/order-notifications.test.ts
+  s_28d8a426d303da::t_a55a71889b4cee 19-28,44-46,57-58,62-66,68-71,74-78,80-88,97-105,108-112,119-122,129-136,138-143,146-160,167-171,174-182,184-186
+  s_28d8a426d303da::t_329ab8c78ea4fc 1-18,29-43,47-56,59-61,67,72-73,79,89-96,106-107,113-118,123-128,137,144-145,161-166,172-173,183,187-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f51aab84d2d9437250e28d8021779534bb6e56e0",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
