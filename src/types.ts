@@ -18,6 +18,7 @@ export interface User {
 }
 export interface Store {
   coffeeRewardTarget?: number;
+  showCoffeeRewards?: boolean;
   id: string;
   ownerId: string;
   name: string;
@@ -105,6 +106,11 @@ export type VerifiedVoucher = Pick<
   "id" | "code" | "storeId" | "balance" | "expiresAt"
 > & { currency: string };
 export interface Feedback {
+  senderRole?: Role;
+  storeId?: string;
+  storeName?: string;
+  ownerDeletedAt?: number;
+  adminDeletedAt?: number;
   id: string;
   userId: string;
   email: string;

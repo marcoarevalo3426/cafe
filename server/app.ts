@@ -477,15 +477,11 @@ export function createApp(
     res.json({ ok: true });
   });
   app.post("/api/feedback", auth, async (req, res) => {
-    await d.db.put("feedback", {
-      id: id(),
-      userId: res.locals.user.id,
-      email: res.locals.user.email,
-      rating: integer(req.body.rating, 1, 5),
-      subject: text(req.body.subject, 100),
-      message: text(req.body.message, 4000),
-      createdAt: Date.now(),
-    });
+    await d.sendFeedback(res.locals.user, req.body);
+    res.json({ ok: true });
+  });
+  app.post("/api/feedback/delete", auth, async (req, res) => {
+    await d.deleteFeedback(res.locals.user, text(req.body.id));
     res.json({ ok: true });
   });
   app.post(
@@ -886,6 +882,7 @@ export function createApp(
         res.locals.user,
         String(req.params.id),
         req.body.target,
+        req.body.showCoffeeRewards,
       ),
     );
   });

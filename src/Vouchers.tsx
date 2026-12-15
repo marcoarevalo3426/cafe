@@ -69,13 +69,22 @@ export function Vouchers() {
       ),
     64,
   );
-  const numberColumnStyle = compactOwnerColumns
-    ? { width: numberColumnWidth }
+  const voucherColumnWidth = vouchers.reduce(
+    (width, voucher) => Math.max(width, voucher.code.length * 8 + 12),
+    64,
+  );
+  const validColumnWidth = vouchers.reduce(
+    (width, voucher) =>
+      Math.max(width, validity(voucher.expiresAt).length * 8 + 12),
+    52,
+  );
+  const numberColumnStyle = owner ? { width: numberColumnWidth } : columnStyle;
+  const voucherColumnStyle =
+    role === "admin" ? { width: voucherColumnWidth } : columnStyle;
+  const valueColumnStyle = owner ? { width: valueColumnWidth } : columnStyle;
+  const validColumnStyle = owner
+    ? { width: role === "admin" ? validColumnWidth : 60 }
     : columnStyle;
-  const valueColumnStyle = compactOwnerColumns
-    ? { width: valueColumnWidth }
-    : columnStyle;
-  const validColumnStyle = compactOwnerColumns ? { width: 60 } : columnStyle;
   const emailColumnStyle = compactOwnerColumns
     ? { flex: 1, minWidth: 180 }
     : columnStyle;
@@ -89,14 +98,14 @@ export function Vouchers() {
   }
   return (
     <Box style={{ gap: 0 }}>
-      {owner && (
+      {(owner || role === "customer") && (
         <Section>
           <Btn
             outline
             style={{ alignSelf: "center", borderRadius: 28 }}
-            onPress={() => nav("Generate vouchers")}
+            onPress={() => nav(owner ? "Generate vouchers" : "Buy Vouchers")}
           >
-            Generate Vouchers
+            {owner ? "Generate Vouchers" : "Buy Vouchers"}
           </Btn>
         </Section>
       )}
@@ -160,7 +169,15 @@ export function Vouchers() {
             gap: 0,
             minWidth: compactOwnerColumns
               ? numberColumnWidth + valueColumnWidth + 60 + 180 + 60 + 32 + 24
-              : columnCount * (owner ? 120 : 90) + 32 + (columnCount - 1) * 6,
+              : role === "admin"
+                ? numberColumnWidth +
+                  voucherColumnWidth +
+                  valueColumnWidth +
+                  validColumnWidth +
+                  3 * 120 +
+                  32 +
+                  36
+                : columnCount * (owner ? 120 : 90) + 32 + (columnCount - 1) * 6,
           }}
         >
           <Row style={{ paddingHorizontal: 16, minHeight: 56, gap: 6 }}>
@@ -168,7 +185,9 @@ export function Vouchers() {
               <Copy style={{ ...numberColumnStyle, fontSize: 14 }}>#</Copy>
             )}
             {showVoucherCode && (
-              <Copy style={{ ...columnStyle, fontSize: 14 }}>Voucher</Copy>
+              <Copy style={{ ...voucherColumnStyle, fontSize: 14 }}>
+                Voucher
+              </Copy>
             )}
             {owner && (
               <Copy style={{ ...emailColumnStyle, fontSize: 14 }}>
@@ -240,7 +259,10 @@ export function Vouchers() {
                 </Copy>
               )}
               {showVoucherCode && (
-                <Copy selectable style={{ ...columnStyle, fontSize: 13 }}>
+                <Copy
+                  selectable
+                  style={{ ...voucherColumnStyle, fontSize: 13 }}
+                >
                   {v.code}
                 </Copy>
               )}

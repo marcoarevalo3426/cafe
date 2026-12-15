@@ -21,6 +21,7 @@ import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
 import TestingMode from "./TestingMode";
 import AppLogo from "./AppLogo";
+import FeedbackInbox from "./FeedbackInbox";
 import {
   isAdminAccount,
   canChangeProtectedAccountType,
@@ -430,27 +431,7 @@ export default function Admin() {
           </Btn>
         </>
       ) : tab === "Feedback" ? (
-        <>
-          {!data.feedback?.length && <Empty>No feedback yet.</Empty>}
-          {data.feedback?.map((f) => (
-            <Box
-              key={f.id}
-              style={{
-                paddingBottom: 20,
-                borderBottomWidth: 1,
-                borderColor: "#d9d9d9",
-              }}
-            >
-              <Copy style={{ fontWeight: "600" }}>
-                {f.subject} · {f.rating}/5
-              </Copy>
-              <Copy>{f.message}</Copy>
-              <Small>
-                {f.email} · {new Date(f.createdAt).toLocaleString()}
-              </Small>
-            </Box>
-          ))}
-        </>
+        <FeedbackInbox />
       ) : tab === "Announcements" ? (
         <>
           <Field

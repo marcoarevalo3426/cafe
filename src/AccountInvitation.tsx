@@ -2,7 +2,11 @@ import React, { useState } from "react";
 import { Box, Copy, Small, Field, ErrorText, Btn, Link } from "./ui";
 import { useApp } from "./context";
 import { api, setSession } from "./api";
-export default function AccountInvitation() {
+export default function AccountInvitation({
+  heading = "Unlock more features",
+}: {
+  heading?: string;
+}) {
   const { data, refresh, nav } = useApp();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -38,9 +42,7 @@ export default function AccountInvitation() {
         backgroundColor: "#faf9f6",
       }}
     >
-      <Copy style={{ fontSize: 22, fontWeight: "700" }}>
-        Unlock more features
-      </Copy>
+      <Copy style={{ fontSize: 22, fontWeight: "700" }}>{heading}</Copy>
       <Copy>
         Create your account to keep your orders and vouchers together, share
         vouchers, and enjoy free coffee offers. Your order has already been

@@ -113,7 +113,7 @@ export default function Auth() {
               />
             )}
             <Btn disabled={busy} onPress={() => void send()}>
-              {busy ? APP_LOADING_TEXT : "Sign in / Sign up"}
+              {busy ? APP_LOADING_TEXT : "Sign in"}
             </Btn>
             {error && <ErrorText>{error}</ErrorText>}
           </>

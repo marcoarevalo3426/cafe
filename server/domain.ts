@@ -193,12 +193,23 @@ export class Domain {
       };
     });
   }
-  async saveCoffeeRewards(user: User, storeId: string, target: unknown) {
+  async saveCoffeeRewards(
+    user: User,
+    storeId: string,
+    target: unknown,
+    showCoffeeRewards?: unknown,
+  ) {
     return this.db.atomic(async () => {
       const store = await this.ownedStore(user, storeId);
+      assert(
+        showCoffeeRewards === undefined ||
+          typeof showCoffeeRewards === "boolean",
+        "Choose whether to show coffee rewards on the cafe menu.",
+      );
       return this.db.put("stores", {
         ...store,
         coffeeRewardTarget: integer(target, 1, MAX_COFFEE_REWARD_TARGET),
+        ...(showCoffeeRewards !== undefined ? { showCoffeeRewards } : {}),
       });
     });
   }
@@ -1774,6 +1785,72 @@ export class Domain {
     }
     return await this.db.put("users", profile);
   }
+  async sendFeedback(user: User, body: any) {
+    this.require(user, ["customer", "owner"]);
+    return this.db.atomic(async () => {
+      let store: Store | undefined;
+      if (user.role === "customer") {
+        store = await this.db.get<Store>("stores", text(body.storeId));
+        assert(store, "Choose a cafe for your feedback.", 404);
+      } else {
+        assert(
+          !body.storeId || body.storeId === user.storeId,
+          "Choose your own cafe.",
+          403,
+        );
+        if (user.storeId) store = await this.ownedStore(user, user.storeId);
+      }
+      return this.db.put<Feedback>("feedback", {
+        id: id(),
+        userId: user.id,
+        email: user.email,
+        senderRole: user.role,
+        ...(store ? { storeId: store.id, storeName: store.name } : {}),
+        rating: integer(body.rating, 1, 5),
+        subject: text(body.subject, 100),
+        message: text(body.message, 4000),
+        createdAt: Date.now(),
+      });
+    });
+  }
+  async feedbackInbox(user: User): Promise<Feedback[]> {
+    this.require(user, ["owner", "admin"]);
+    const feedback = await this.db.list<Feedback>("feedback");
+    if (user.role === "admin")
+      return feedback
+        .filter((item) => !item.adminDeletedAt)
+        .sort((a, b) => b.createdAt - a.createdAt);
+    const store = user.storeId
+      ? await this.db.get<Store>("stores", user.storeId)
+      : undefined;
+    if (!store || store.ownerId !== user.id) return [];
+    return feedback
+      .filter(
+        (item) =>
+          item.senderRole === "customer" &&
+          item.storeId === store.id &&
+          !item.ownerDeletedAt,
+      )
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+  async deleteFeedback(user: User, feedbackId: string) {
+    this.require(user, ["owner", "admin"]);
+    return this.db.atomic(async () => {
+      const feedback = await this.db.get<Feedback>("feedback", feedbackId);
+      assert(feedback, "Feedback not found.", 404);
+      const field = user.role === "admin" ? "adminDeletedAt" : "ownerDeletedAt";
+      if (user.role === "owner") {
+        const store = await this.ownedStore(user);
+        assert(
+          feedback.senderRole === "customer" && feedback.storeId === store.id,
+          "Feedback not found.",
+          404,
+        );
+      }
+      if (!feedback[field])
+        await this.db.put("feedback", { ...feedback, [field]: Date.now() });
+    });
+  }
   async bootstrap(
     user: User | null,
   ): Promise<Omit<Bootstrap, "paymentsEnabled" | "cards">> {
@@ -1809,6 +1886,7 @@ export class Domain {
           }
         : {}),
       appLogo: settings.defaultLogo ?? "",
+      ...(admin || owner ? { feedback: await this.feedbackInbox(user) } : {}),
       accountRoles: isAdminAccount(user) ? ["owner", "customer", "admin"] : [],
       stores,
       menu: (await this.db.list<MenuItem>("menu")).filter(
@@ -1863,7 +1941,6 @@ export class Domain {
               ...u,
               stripeCustomer: undefined,
             })),
-            feedback: await this.db.list<Feedback>("feedback"),
             logs: (await this.db.list<any>("logs"))
               .sort((a, b) => b.createdAt - a.createdAt)
               .slice(0, 100),

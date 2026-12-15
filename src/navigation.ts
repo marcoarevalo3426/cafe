@@ -32,9 +32,11 @@ export function navigationItems(data: Pick<Bootstrap, "user" | "vouchers">) {
         : ["My Cafe", "Order history", "Profile", "Payment method"];
   return [
     ...first,
-    ...(data.vouchers.length ? ["Vouchers"] : []),
-    "Buy Vouchers",
+    ...(role === "customer" || data.vouchers.length ? ["Vouchers"] : []),
+    ...(role === "owner" || role === "customer" ? [] : ["Buy Vouchers"]),
     "Settings",
-    ...(role === "admin" ? [] : ["Send feedback"]),
+    ...(role === "admin"
+      ? []
+      : [role === "owner" ? "Feedback" : "Send feedback"]),
   ];
 }

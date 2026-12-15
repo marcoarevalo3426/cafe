@@ -203,6 +203,56 @@ test("rewards exclude food, guests and staff roles, and cannot be configured by 
   );
 });
 
+test("owners can save menu reward visibility without losing progress, with authorization and boolean validation", async (t) => {
+  const { db, d, customer, owner, store } = await fixture(t, true);
+  const before = await d.coffeeProgress(customer.id, store);
+  assert.equal(store.showCoffeeRewards, undefined);
+  const server = createApp(d).listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.on("listening", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const session = await d.testingLogin("owner");
+  const endpoint = `http://127.0.0.1:${(server.address() as any).port}/api/cafes/${store.id}/coffee-rewards`;
+  const save = (showCoffeeRewards: unknown, token = session.token) =>
+    fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ target: 5, showCoffeeRewards }),
+    });
+  const hidden = await save(false);
+  assert.equal(hidden.status, 200);
+  assert.equal((await hidden.json()).showCoffeeRewards, false);
+  for (const user of [null, customer, owner]) {
+    const bootstrap = await d.bootstrap(user);
+    assert.equal(
+      bootstrap.stores.find((s) => s.id === store.id)?.showCoffeeRewards,
+      false,
+    );
+  }
+  assert.deepEqual(await d.coffeeProgress(customer.id, store), before);
+  await d.saveCoffeeRewards(owner, store.id, 5);
+  assert.equal(
+    (await db.get<Store>("stores", store.id))!.showCoffeeRewards,
+    false,
+    "Older clients changing the target must preserve the visibility setting",
+  );
+  const customerSession = await d.testingLogin("customer");
+  assert.equal((await save(true, customerSession.token)).status, 403);
+  for (const invalid of ["false", 0, null])
+    assert.equal((await save(invalid)).status, 400);
+  await assert.rejects(d.saveCoffeeRewards(owner, "another-cafe", 5, false));
+  assert.equal(
+    (await db.get<Store>("stores", store.id))!.showCoffeeRewards,
+    false,
+  );
+  const visible = await save(true);
+  assert.equal(visible.status, 200);
+  assert.equal((await visible.json()).showCoffeeRewards, true);
+  assert.deepEqual(await d.coffeeProgress(customer.id, store), before);
+});
+
 test("a fully free coffee submits through checkout without online payments or a saved card and without spending voucher credit", async (t) => {
   const { db, d, customer, body } = await fixture(t, true);
   const server = createApp(d).listen(0, "127.0.0.1");

@@ -10,6 +10,7 @@ export default function CoffeeRewards({ storeId }: { storeId: string }) {
   const customer = data.user?.role === "customer" && !data.user.guest;
   if (data.user && !data.user.guest && !customer) return null;
   const store = data.stores.find((s) => s.id === storeId);
+  if (store?.showCoffeeRewards === false) return null;
   const progress = customer
     ? data.coffeeRewards?.find((p) => p.storeId === storeId)
     : undefined;

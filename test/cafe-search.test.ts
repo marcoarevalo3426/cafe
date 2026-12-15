@@ -47,7 +47,7 @@ test("cafe search includes all cafes and suburbs, sorts mapped cafes by distance
   );
   assert.deepEqual(searchCafes(stores, "missing"), []);
 });
-test("guest navigation starts at home; vouchers require associated credit and Buy Vouchers precedes Settings", () => {
+test("customer navigation keeps Vouchers accessible without credit and moves Buy Vouchers off the customer and owner side menus", () => {
   assert.equal(homePage({ user: null }), "My Cafe");
   assert.deepEqual(navigationItems({ user: null, vouchers: [] }), [
     "My Cafe",
@@ -56,8 +56,10 @@ test("guest navigation starts at home; vouchers require associated credit and Bu
   for (const role of ["owner", "customer", "admin"] as const) {
     const user = { role } as User;
     const noCredit = navigationItems({ user, vouchers: [] });
-    assert.ok(!noCredit.includes("Vouchers"));
-    assert.ok(noCredit.indexOf("Buy Vouchers") < noCredit.indexOf("Settings"));
+    assert.equal(noCredit.includes("Vouchers"), role === "customer");
+    assert.equal(noCredit.includes("Buy Vouchers"), role === "admin");
+    if (role === "admin")
+      assert.ok(noCredit.indexOf("Buy Vouchers") < noCredit.indexOf("Settings"));
     assert.ok(
       navigationItems({ user, vouchers: [{} as any] }).includes("Vouchers"),
     );

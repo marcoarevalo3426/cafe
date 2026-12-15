@@ -1141,7 +1141,7 @@ export function Success() {
           Order history
         </Btn>
       ) : (
-        <AccountInvitation />
+        <AccountInvitation heading="For best experience, create an account with us." />
       )}
     </Section>
   );

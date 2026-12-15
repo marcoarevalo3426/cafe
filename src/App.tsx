@@ -508,6 +508,7 @@ export default function App() {
     case "Payment method":
       content = <PaymentMethods />;
       break;
+    case "Feedback":
     case "Send feedback":
     case "Submit feedback":
       content = <Feedback />;
@@ -684,7 +685,8 @@ export default function App() {
                         ? "29-678-imgLine5.svg"
                         : page === "Profile"
                           ? "78-514-imgLine5.svg"
-                          : page === "Send feedback" ||
+                          : page === "Feedback" ||
+                              page === "Send feedback" ||
                               page === "Submit feedback"
                             ? "104-231-imgLine5.svg"
                             : page === "Generate vouchers"

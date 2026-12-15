@@ -38,6 +38,7 @@ import {
 import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
 import { coffeeRewardTarget, MAX_COFFEE_REWARD_TARGET } from "./coffee-rewards";
 import { BANNER_HELP } from "./cafe-banner";
+import FeedbackInbox from "./FeedbackInbox";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
@@ -338,6 +339,9 @@ export function Settings() {
   const [coffeeTarget, setCoffeeTarget] = useState(
     String(coffeeRewardTarget(store?.coffeeRewardTarget)),
   );
+  const [showCoffeeRewards, setShowCoffeeRewards] = useState(
+    store?.showCoffeeRewards !== false,
+  );
   const [orders, setOrders] = useState(u.orderNotifications),
     [announcements, setAnnouncements] = useState(u.announcements);
   return (
@@ -368,6 +372,15 @@ export function Settings() {
           <Copy style={{ fontWeight: "700", fontSize: 20 }}>
             Coffee rewards
           </Copy>
+          <Row>
+            <Copy style={{ flex: 1 }}>Show coffee rewards on cafe menu</Copy>
+            <Switch
+              accessibilityLabel="Show coffee rewards on cafe menu"
+              value={showCoffeeRewards}
+              onValueChange={setShowCoffeeRewards}
+              trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
+            />
+          </Row>
           <Field
             label="Coffees to buy before 1 free"
             value={coffeeTarget}
@@ -390,7 +403,7 @@ export function Settings() {
               void run(async () => {
                 await api(
                   `/cafes/${encodeURIComponent(store.id)}/coffee-rewards`,
-                  { target: Number(coffeeTarget) },
+                  { target: Number(coffeeTarget), showCoffeeRewards },
                 );
                 await refresh();
               }, "Coffee rewards updated.")
@@ -477,6 +490,7 @@ export function PaymentMethods() {
   const { data, run, refresh, storeId } = useApp();
   const [remove, setRemove] = useState("");
   const [cafeId, setCafeId] = useState(storeId || data.stores[0]?.id || "");
+  const cafe = data.stores.find((store) => store.id === cafeId);
   const [testForm, setTestForm] = useState(false);
   const [name, setName] = useState(data.user?.name ?? "");
   const [brand, setBrand] = useState("visa");
@@ -484,7 +498,6 @@ export function PaymentMethods() {
   const [year, setYear] = useState(String(new Date().getFullYear() + 3));
   const [consent, setConsent] = useState(false);
   const testing = data.testingModeAvailable === true;
-  const cafe = data.stores.find((store) => store.id === cafeId);
   const addSecurely = () =>
     void run(async () => {
       const result = await api("/cards/setup", { storeId: cafeId });
@@ -663,11 +676,18 @@ export function PaymentMethods() {
   );
 }
 export function Feedback() {
-  const { run, nav } = useApp();
+  const { data, run, nav, refresh } = useApp();
   const [rating, setRating] = useState(4),
     [subject, setSubject] = useState("Technical problem"),
     [message, setMessage] = useState(""),
+    [cafeChoice, setCafeChoice] = useState(""),
     [sent, setSent] = useState(false);
+  const owner = data.user?.role === "owner";
+  const cafeId = data.stores.some((store) => store.id === cafeChoice)
+    ? cafeChoice
+    : !cafeChoice && data.stores.length === 1
+      ? data.stores[0].id
+      : "";
   return (
     <Section>
       {sent ? (
@@ -683,6 +703,20 @@ export function Feedback() {
         </Box>
       ) : (
         <>
+          {!owner && (
+            <Select
+              label="Cafe"
+              value={cafeId}
+              onChange={setCafeChoice}
+              options={[
+                { value: "", label: "Select a cafe" },
+                ...data.stores.map((store) => ({
+                  value: store.id,
+                  label: store.name,
+                })),
+              ]}
+            />
+          )}
           <Copy>How do you rate this App?</Copy>
           <Row style={{ justifyContent: "space-between" }}>
             {[1, 2, 3, 4, 5].map((n) => (
@@ -740,11 +774,19 @@ export function Feedback() {
             numberOfLines={7}
             maxLength={4000}
           />
+          {owner && <Small>Your feedback will be sent to Admin.</Small>}
           <Btn
             style={{ width: 173, alignSelf: "flex-end" }}
+            disabled={!message.trim() || (!owner && !cafeId)}
             onPress={() =>
               void run(async () => {
-                await api("/feedback", { rating, subject, message });
+                await api("/feedback", {
+                  rating,
+                  subject,
+                  message,
+                  ...(!owner ? { storeId: cafeId } : {}),
+                });
+                await refresh();
                 setSent(true);
               })
             }
@@ -753,6 +795,7 @@ export function Feedback() {
           </Btn>
         </>
       )}
+      {owner && <FeedbackInbox heading="Feedback from your customers" />}
     </Section>
   );
 }
