@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { lookup } from "node:dns/promises";
+import type { EmailAttachment } from "./purchase-receipt";
 export function emailConfiguration(
   env: Record<string, string | undefined> = process.env,
 ) {
@@ -69,6 +70,7 @@ export async function sendEmail(job: {
   subject: string;
   message: string;
   html?: string;
+  attachments?: EmailAttachment[];
 }) {
   const config = emailConfiguration();
   if (!config) throw new Error("Email delivery is not configured.");
@@ -81,6 +83,14 @@ export async function sendEmail(job: {
       subject: job.subject,
       text: job.message,
       ...(job.html ? { html: job.html } : {}),
+      ...(job.attachments?.length
+        ? {
+            attachments: job.attachments.map((attachment) => ({
+              ...attachment,
+              encoding: "base64",
+            })),
+          }
+        : {}),
       messageId: `<${job.id}@${config.from.split("@").pop()}>`,
     });
     return;
@@ -98,6 +108,16 @@ export async function sendEmail(job: {
       subject: job.subject,
       text: job.message,
       ...(job.html ? { html: job.html } : {}),
+      ...(job.attachments?.length
+        ? {
+            attachments: job.attachments.map((attachment) => ({
+              filename: attachment.filename,
+              content: attachment.content,
+              content_type: attachment.contentType,
+              content_id: attachment.cid,
+            })),
+          }
+        : {}),
     }),
     signal: AbortSignal.timeout(15000),
   });

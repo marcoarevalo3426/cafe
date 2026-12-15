@@ -1122,16 +1122,26 @@ export function Success() {
           </Copy>
           {!!order.coffeeRewardAmount && (
             <Small style={{ textAlign: "center" }}>
-              Free coffee reward: {money(order.coffeeRewardAmount)}
+              Free coffee reward:{" "}
+              {money(
+                order.coffeeRewardAmount,
+                data.stores.find((store) => store.id === order.storeId)
+                  ?.currency,
+              )}
             </Small>
           )}
           {order.voucherAmount > 0 && (
             <Small style={{ textAlign: "center" }}>
-              Paid with vouchers: {money(order.voucherAmount)}
+              Paid with vouchers:{" "}
+              {money(
+                order.voucherAmount,
+                data.stores.find((store) => store.id === order.storeId)
+                  ?.currency,
+              )}
             </Small>
           )}
           <Small style={{ textAlign: "center" }}>
-            Order #{order.id.slice(0, 8)}
+            Order #{order.orderNumber ?? "—"}
           </Small>
         </Box>
       )}

@@ -471,6 +471,9 @@ export function createApp(
     await d.db.atomic(async () => await d.share(res.locals.user, req.body));
     res.json({ ok: true });
   });
+  app.post("/api/reports/orders", auth, async (req, res) => {
+    res.json(await d.ownerOrderReport(res.locals.user, req.body));
+  });
   app.post("/api/feedback", auth, async (req, res) => {
     await d.sendFeedback(res.locals.user, req.body);
     res.json({ ok: true });
@@ -707,6 +710,7 @@ export function createApp(
         ? {
             purchase: {
               checkoutId: c.id,
+              orderNumber: c.orderNumber,
               storeId: c.storeId,
               quantity: c.payload.quantity,
               amount: c.payload.amount,
@@ -869,6 +873,15 @@ export function createApp(
           onlinePaymentsEnabled: req.body.enabled,
         });
       }),
+    );
+  });
+  app.post("/api/cafes/:id/currency", auth, async (req, res) => {
+    res.json(
+      await d.saveCafeCurrency(
+        res.locals.user,
+        String(req.params.id),
+        req.body.currency,
+      ),
     );
   });
   app.post("/api/cafes/:id/coffee-rewards", auth, async (req, res) => {

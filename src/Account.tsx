@@ -39,6 +39,8 @@ import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
 import { coffeeRewardTarget, MAX_COFFEE_REWARD_TARGET } from "./coffee-rewards";
 import { BANNER_HELP } from "./cafe-banner";
 import FeedbackInbox from "./FeedbackInbox";
+import { OrderReportSettings } from "./OrderReport";
+import OwnerCafeSettings, { OwnerCurrencySettings } from "./OwnerCafeSettings";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
@@ -333,7 +335,7 @@ export function Profile() {
   );
 }
 export function Settings() {
-  const { data, run, refresh, notice, nav } = useApp();
+  const { data, run, refresh, notice } = useApp();
   const u = data.user!;
   const store = data.stores.find((cafe) => cafe.id === u.storeId);
   const [coffeeTarget, setCoffeeTarget] = useState(
@@ -344,145 +346,203 @@ export function Settings() {
   );
   const [orders, setOrders] = useState(u.orderNotifications),
     [announcements, setAnnouncements] = useState(u.announcements);
+  const tabs = [
+    "Payments",
+    "Rewards",
+    "Reports",
+    "Notifications",
+    "Currency",
+  ] as const;
+  const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>("Payments");
+  const isOwner = u.role === "owner";
   return (
     <Section>
-      {u.role === "owner" && store && (
-        <Box>
-          <Copy style={{ fontWeight: "700" }}>Cafe payments</Copy>
-          <Small>
-            {store.onlinePaymentsEnabled
-              ? "Online payments active"
-              : "Online payments inactive"}
-          </Small>
-          <Btn outline onPress={() => nav("Payment integration")}>
-            Modify payment integration
-          </Btn>
-        </Box>
-      )}
-      {u.role === "owner" && store && (
-        <Box
-          style={{
-            gap: 16,
-            borderWidth: 1,
-            borderColor: "#ddd",
-            borderRadius: 12,
-            padding: 20,
-          }}
+      {isOwner && (
+        <ScrollView
+          horizontal
+          accessibilityRole="tablist"
+          accessibilityLabel="Owner settings"
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
         >
-          <Copy style={{ fontWeight: "700", fontSize: 20 }}>
-            Coffee rewards
-          </Copy>
-          <Row>
-            <Copy style={{ flex: 1 }}>Show coffee rewards on cafe menu</Copy>
-            <Switch
-              accessibilityLabel="Show coffee rewards on cafe menu"
-              value={showCoffeeRewards}
-              onValueChange={setShowCoffeeRewards}
-              trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
-            />
-          </Row>
-          <Field
-            label="Coffees to buy before 1 free"
-            value={coffeeTarget}
-            onChange={(value) => setCoffeeTarget(value.replace(/[^0-9]/g, ""))}
-            keyboardType="number-pad"
-            maxLength={2}
+          {tabs.map((tab) => (
+            <Pressable
+              key={tab}
+              accessibilityRole="tab"
+              accessibilityLabel={tab}
+              accessibilityState={{ selected: activeTab === tab }}
+              onPress={() => setActiveTab(tab)}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderWidth: 1,
+                borderColor: "#2c2c2c",
+                borderRadius: 8,
+                justifyContent: "center",
+                backgroundColor: activeTab === tab ? "#000" : "#fff",
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
+              <Copy style={{ color: activeTab === tab ? "#fff" : "#000" }}>
+                {tab}
+              </Copy>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      {isOwner && store && (
+        <>
+          <Box style={{ display: activeTab === "Payments" ? "flex" : "none" }}>
+            <OwnerCafeSettings store={store} />
+          </Box>
+          <Box style={{ display: activeTab === "Rewards" ? "flex" : "none" }}>
+            <Box
+              style={{
+                gap: 16,
+                borderWidth: 1,
+                borderColor: "#ddd",
+                borderRadius: 12,
+                padding: 20,
+              }}
+            >
+              <Copy style={{ fontWeight: "700", fontSize: 20 }}>
+                Coffee rewards
+              </Copy>
+              <Row>
+                <Copy style={{ flex: 1 }}>
+                  Show coffee rewards on cafe menu
+                </Copy>
+                <Switch
+                  accessibilityLabel="Show coffee rewards on cafe menu"
+                  value={showCoffeeRewards}
+                  onValueChange={setShowCoffeeRewards}
+                  trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
+                />
+              </Row>
+              <Field
+                label="Coffees to buy before 1 free"
+                value={coffeeTarget}
+                onChange={(value) =>
+                  setCoffeeTarget(value.replace(/[^0-9]/g, ""))
+                }
+                keyboardType="number-pad"
+                maxLength={2}
+              />
+              <Small>
+                Default: buy 5 coffees, get 1 free. Choose 1–10. Customers see
+                their previous purchases and can choose Use FREE coffee reward
+                in their cart once they reach the target.
+              </Small>
+              <Btn
+                disabled={
+                  !Number.isInteger(Number(coffeeTarget)) ||
+                  Number(coffeeTarget) < 1 ||
+                  Number(coffeeTarget) > MAX_COFFEE_REWARD_TARGET
+                }
+                onPress={() =>
+                  void run(async () => {
+                    await api(
+                      `/cafes/${encodeURIComponent(store.id)}/coffee-rewards`,
+                      { target: Number(coffeeTarget), showCoffeeRewards },
+                    );
+                    await refresh();
+                  }, "Coffee rewards updated.")
+                }
+              >
+                Save coffee rewards
+              </Btn>
+            </Box>
+          </Box>
+          <Box style={{ display: activeTab === "Reports" ? "flex" : "none" }}>
+            <OrderReportSettings />
+          </Box>
+          <Box style={{ display: activeTab === "Currency" ? "flex" : "none" }}>
+            <OwnerCurrencySettings store={store} />
+          </Box>
+        </>
+      )}
+      <Box
+        style={{
+          display: !isOwner || activeTab === "Notifications" ? "flex" : "none",
+          gap: 24,
+        }}
+      >
+        {isOwner && (
+          <Copy style={{ fontWeight: "700", fontSize: 20 }}>Notifications</Copy>
+        )}
+        <Row>
+          <Box style={{ flex: 1 }}>
+            <Copy>Order notifications</Copy>
+            <Small>New orders and ready-to-collect alerts</Small>
+          </Box>
+          <Switch
+            accessibilityLabel="Order notifications"
+            value={orders}
+            onValueChange={setOrders}
+            trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
           />
-          <Small>
-            Default: buy 5 coffees, get 1 free. Choose 1–10. Customers see their
-            previous purchases and can choose Use FREE coffee reward in their
-            cart once they reach the target.
-          </Small>
+        </Row>
+        <Row>
+          <Box style={{ flex: 1 }}>
+            <Copy>Announcements</Copy>
+            <Small>News and updates from Café</Small>
+          </Box>
+          <Switch
+            accessibilityLabel="Announcements"
+            value={announcements}
+            onValueChange={setAnnouncements}
+            trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
+          />
+        </Row>
+        <Btn
+          onPress={() =>
+            void run(async () => {
+              await api("/settings", {
+                orderNotifications: orders,
+                announcements,
+              });
+              await refresh();
+            }, "Notification preferences saved.")
+          }
+        >
+          Save settings
+        </Btn>
+        {Platform.OS !== "web" && (
           <Btn
-            disabled={
-              !Number.isInteger(Number(coffeeTarget)) ||
-              Number(coffeeTarget) < 1 ||
-              Number(coffeeTarget) > MAX_COFFEE_REWARD_TARGET
-            }
+            outline
             onPress={() =>
               void run(async () => {
-                await api(
-                  `/cafes/${encodeURIComponent(store.id)}/coffee-rewards`,
-                  { target: Number(coffeeTarget), showCoffeeRewards },
-                );
-                await refresh();
-              }, "Coffee rewards updated.")
+                const token = await enablePush();
+                await api("/devices", { token });
+              }, "This device can now receive notifications.")
             }
           >
-            Save coffee rewards
+            Enable device notifications
           </Btn>
-        </Box>
-      )}
-      <Row>
-        <Box style={{ flex: 1 }}>
-          <Copy>Order notifications</Copy>
-          <Small>New orders and ready-to-collect alerts</Small>
-        </Box>
-        <Switch
-          accessibilityLabel="Order notifications"
-          value={orders}
-          onValueChange={setOrders}
-          trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
-        />
-      </Row>
-      <Row>
-        <Box style={{ flex: 1 }}>
-          <Copy>Announcements</Copy>
-          <Small>News and updates from Café</Small>
-        </Box>
-        <Switch
-          accessibilityLabel="Announcements"
-          value={announcements}
-          onValueChange={setAnnouncements}
-          trackColor={{ true: "#2c2c2c", false: "#b3b3b3" }}
-        />
-      </Row>
-      <Btn
-        onPress={() =>
-          void run(async () => {
-            await api("/settings", {
-              orderNotifications: orders,
-              announcements,
-            });
-            await refresh();
-          }, "Notification preferences saved.")
-        }
-      >
-        Save settings
-      </Btn>
-      {Platform.OS !== "web" && (
+        )}
+        <Small>
+          {Platform.OS === "web"
+            ? "Install the iOS or Android app for push notifications while the app is closed."
+            : "Allow device notifications to receive alerts while the app is closed."}
+        </Small>
         <Btn
           outline
           onPress={() =>
             void run(async () => {
-              const token = await enablePush();
-              await api("/devices", { token });
-            }, "This device can now receive notifications.")
+              const available = await checkUpdate();
+              notice(
+                available
+                  ? "An update has downloaded. Restart the app to apply it."
+                  : "You are up to date.",
+              );
+            })
           }
         >
-          Enable device notifications
+          Check for app updates
         </Btn>
-      )}
-      <Small>
-        {Platform.OS === "web"
-          ? "Install the iOS or Android app for push notifications while the app is closed."
-          : "Allow device notifications to receive alerts while the app is closed."}
-      </Small>
-      <Btn
-        outline
-        onPress={() =>
-          void run(async () => {
-            const available = await checkUpdate();
-            notice(
-              available
-                ? "An update has downloaded. Restart the app to apply it."
-                : "You are up to date.",
-            );
-          })
-        }
-      >
-        Check for app updates
-      </Btn>
+      </Box>
     </Section>
   );
 }

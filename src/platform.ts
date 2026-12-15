@@ -5,7 +5,7 @@ import Constants from "expo-constants";
 import { Linking, Platform, Share } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import * as Font from "expo-font";
 export const apiBase =
   Constants.expoConfig?.extra?.apiUrl ?? "http://localhost:4000";
@@ -128,6 +128,25 @@ export const prepareFonts = () =>
 export const exportJSON = async (data: unknown, name: string) => {
   await Share.share({ title: name, message: JSON.stringify(data, null, 2) });
 };
+export async function exportCSV(data: string, name: string) {
+  if (Platform.OS === "android") {
+    const { StorageAccessFramework, writeAsStringAsync } =
+      await import("expo-file-system/legacy");
+    const directory =
+      await StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!directory.granted) return;
+    const uri = await StorageAccessFramework.createFileAsync(
+      directory.directoryUri,
+      name,
+      "text/csv",
+    );
+    await writeAsStringAsync(uri, data);
+    return;
+  }
+  const file = new File(Paths.cache, name);
+  await file.write(data);
+  await Share.share({ title: name, url: file.uri });
+}
 let pending: {
   checkout: string | null;
   cancelled: string | null;

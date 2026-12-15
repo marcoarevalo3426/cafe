@@ -67,12 +67,15 @@ export interface CartLine {
   note: string;
 }
 export interface OrderLine extends CartLine {
+  category?: string;
   coffeeEligible?: boolean;
   name: string;
   description: string;
   unitAmount: number;
 }
 export interface Order {
+  orderNumber?: string;
+  customerEmail?: string;
   coffeePurchased?: number;
   coffeeRewardsRedeemed?: number;
   coffeeRewardAmount?: number;
@@ -120,6 +123,7 @@ export interface Feedback {
   createdAt: number;
 }
 export interface PendingVoucherPurchase {
+  orderNumber?: string;
   id: string;
   storeId: string;
   email: string;
@@ -131,6 +135,7 @@ export interface PendingVoucherPurchase {
   createdAt: number;
 }
 export interface VoucherPurchaseConfirmation {
+  orderNumber?: string;
   checkoutId: string;
   storeId: string;
   quantity: number;

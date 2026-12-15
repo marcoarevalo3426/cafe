@@ -37,7 +37,7 @@ export default function OrderReadyNotification() {
       {order && (
         <Small style={{ textAlign: "center" }}>
           {cafe?.name ? `${cafe.name} · ` : ""}
-          {order.customer} · #{order.id.slice(0, 8)}
+          {order.customer} · #{order.orderNumber ?? "—"}
         </Small>
       )}
       {!!error && <ErrorText>{error}</ErrorText>}

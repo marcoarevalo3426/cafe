@@ -467,6 +467,9 @@ export function GenerateVouchers({
   const [paymentModal, setPaymentModal] = useState(false);
   const owner = data.user?.role === "owner" || data.user?.role === "admin";
   const customer = data.user?.role === "customer";
+  const [recipientEmail, setRecipientEmail] = useState(
+    purchase?.email ?? data.user?.email ?? "",
+  );
   const cafeChoices = data.stores;
   const purchaseValidity = purchase ? new Date(purchase.expiresAt - 1) : null;
   const currentYear = new Date().getFullYear();
@@ -535,6 +538,10 @@ export function GenerateVouchers({
   }
   function validate() {
     if (!store) throw new Error("Choose a cafe.");
+    if (owner && !purchase && !emailValid(recipientEmail.trim()))
+      throw new Error(
+        "Enter a valid recipient email address for the vouchers and receipt.",
+      );
     if (
       !Number.isInteger(Number(quantity)) ||
       Number(quantity) < 1 ||
@@ -546,7 +553,9 @@ export function GenerateVouchers({
       Number(amount) < 10 ||
       Number(amount) > 10000
     )
-      throw new Error("Each voucher must be worth between $10 and $10,000.");
+      throw new Error(
+        `Each voucher must be worth between ${money(1000, store.currency)} and ${money(1000000, store.currency)}.`,
+      );
     if (
       !Number.isInteger(Number(month)) ||
       Number(month) < 1 ||
@@ -583,6 +592,7 @@ export function GenerateVouchers({
           amount: Math.round(Number(amount) * 100),
           month: Number(month),
           year: Number(year),
+          ...(owner ? { recipientEmail: recipientEmail.trim() } : {}),
           payment: selectedPayment,
           ...(selectedPayment === "card" && savedCard
             ? { savedCardId: savedCard.id }
@@ -696,7 +706,17 @@ export function GenerateVouchers({
               <Copy>voucher/s</Copy>
             </Row>
             <Row>
-              <Copy>worth $</Copy>
+              <Copy>
+                worth{" "}
+                {
+                  new Intl.NumberFormat("en-AU", {
+                    style: "currency",
+                    currency: store?.currency ?? "AUD",
+                  })
+                    .formatToParts(0)
+                    .find((part) => part.type === "currency")?.value
+                }
+              </Copy>
               <Field
                 value={amount}
                 onChange={setAmount}
@@ -785,8 +805,24 @@ export function GenerateVouchers({
             </Box>
           </Box>
           <Box style={{ gap: 8 }}>
-            <Small>{guest ? "DELIVERY EMAIL" : "ACCOUNT"}</Small>
-            {guest ? (
+            <Small>
+              {guest || (owner && !purchase) ? "DELIVERY EMAIL" : "ACCOUNT"}
+            </Small>
+            {owner && !purchase ? (
+              <Field
+                label="Recipient email address"
+                value={recipientEmail}
+                onChange={(value) => {
+                  setRecipientEmail(value);
+                  key.current = requestKey();
+                }}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                editable={!pending}
+                maxLength={254}
+              />
+            ) : guest ? (
               <Field
                 label="Email for your vouchers and receipt"
                 value={guestEmail}
@@ -805,9 +841,11 @@ export function GenerateVouchers({
             <Small>
               {purchase
                 ? "Vouchers will be added to this customer's account after you confirm cash received."
-                : guest
-                  ? "No account is needed. Your voucher codes will be sent to this email after payment is confirmed."
-                  : "New vouchers will be added to your account. You can share them with another email address."}
+                : owner
+                  ? "After payment, vouchers and a receipt will be sent to this email. The cafe owner will receive a purchase confirmation."
+                  : guest
+                    ? "No account is needed. Your voucher codes will be sent to this email after payment is confirmed."
+                    : "New vouchers will be added to your account. You can share them with another email address."}
             </Small>
           </Box>
           <Box style={{ gap: 10 }}>
@@ -982,9 +1020,11 @@ export function VoucherConfirmation() {
         <Copy style={{ textAlign: "center" }}>
           {purchase.pendingCash
             ? "Pay cash at the cafe. Your vouchers will be issued after the cafe confirms payment."
-            : purchase.vouchers?.length
-              ? "Thank you! Your voucher codes are below and will also be emailed to you."
-              : "Your vouchers have been added to your account. A receipt will be emailed to you."}
+            : data.user && purchase.email !== data.user.email
+              ? `The vouchers have been assigned to ${purchase.email}. A receipt will be emailed to them and a confirmation sent to the cafe owner.`
+              : purchase.vouchers?.length
+                ? "Thank you! Your voucher codes are below and will also be emailed to you."
+                : "Your vouchers have been added to your account. A receipt will be emailed to you."}
         </Copy>
       </Box>
       <Box
@@ -1009,7 +1049,7 @@ export function VoucherConfirmation() {
         </Copy>
         <Small>Valid until {validity(purchase.expiresAt)}</Small>
         <Copy>Email: {purchase.email}</Copy>
-        <Small>Order #{purchase.checkoutId.slice(0, 8)}</Small>
+        <Small>Order #{purchase.orderNumber ?? "—"}</Small>
       </Box>
       {!!purchase.vouchers?.length && (
         <Box style={{ gap: 12 }}>

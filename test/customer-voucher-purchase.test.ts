@@ -82,6 +82,7 @@ test("customer cash purchases stay pending, appear in the cafe owner's orders da
     assert.equal(requests.length, 1);
     assert.deepEqual(requests[0], {
       id: checkout.id,
+      orderNumber: checkout.orderNumber,
       storeId: form.storeId,
       email: customer.email,
       quantity: form.quantity,

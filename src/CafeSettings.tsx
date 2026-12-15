@@ -386,31 +386,36 @@ export function SquareIntegrationPage({
                 setSettings(saved);
                 setAccessToken("");
                 await refresh();
-              }, "Square integration verified and saved. Activate online payments in cafe settings when ready.")
+              }, "Square integration verified and saved. Activate online payments in Settings when ready.")
             }
           >
             Verify and save Square integration
           </Btn>
-          <Row>
-            <Copy style={{ flex: 1 }}>Activate online payments</Copy>
-            <Switch
-              accessibilityLabel="Activate online payments"
-              value={currentStore.onlinePaymentsEnabled === true}
-              disabled={
-                !settings.configured &&
-                currentStore.onlinePaymentsEnabled !== true
-              }
-              onValueChange={(enabled) =>
-                void run(async () => {
-                  await api(`/cafes/${encodeURIComponent(store.id)}/payments`, {
-                    enabled,
-                  });
-                  await refresh();
-                }, "Online payment settings updated.")
-              }
-              trackColor={{ false: "#b3b3b3", true: "#000" }}
-            />
-          </Row>
+          {data.user?.role === "admin" && (
+            <Row>
+              <Copy style={{ flex: 1 }}>Activate online payments</Copy>
+              <Switch
+                accessibilityLabel="Activate online payments"
+                value={currentStore.onlinePaymentsEnabled === true}
+                disabled={
+                  !settings.configured &&
+                  currentStore.onlinePaymentsEnabled !== true
+                }
+                onValueChange={(enabled) =>
+                  void run(async () => {
+                    await api(
+                      `/cafes/${encodeURIComponent(store.id)}/payments`,
+                      {
+                        enabled,
+                      },
+                    );
+                    await refresh();
+                  }, "Online payment settings updated.")
+                }
+                trackColor={{ false: "#b3b3b3", true: "#000" }}
+              />
+            </Row>
+          )}
         </>
       )}
     </Section>

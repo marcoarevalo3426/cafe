@@ -8,6 +8,15 @@ import {
 import type { Storage, Otp, Session } from "./storage";
 import { verificationEmail } from "./verification-email";
 import { welcomeEmail } from "./welcome-email";
+import { buildOrderReport } from "./order-reports";
+import { reportDateRange } from "../src/order-reports";
+import { nextOrderNumber } from "./order-numbers";
+import {
+  purchaseReceipt,
+  receiptLogo,
+  type EmailAttachment,
+  type ReceiptDetails,
+} from "./purchase-receipt";
 import {
   coffeeRewardTarget,
   MAX_COFFEE_REWARD_TARGET,
@@ -99,6 +108,7 @@ export interface Job {
   subject: string;
   message: string;
   html?: string;
+  attachments?: EmailAttachment[];
   data?: Record<string, string>;
   createdAt: number;
   attempts: number;
@@ -107,6 +117,8 @@ export interface Job {
   error?: string;
 }
 export interface Checkout {
+  orderNumber?: string;
+  payment?: string;
   id: string;
   userId: string;
   storeId: string;
@@ -193,6 +205,32 @@ export class Domain {
       };
     });
   }
+  async saveCafeCurrency(user: User, storeId: string, currency: unknown) {
+    this.require(user, ["owner"]);
+    return this.db.atomic(async () => {
+      const store = await this.ownedStore(user, storeId);
+      assert(
+        ["AUD", "USD", "NZD", "GBP", "EUR"].includes(String(currency)),
+        "Select a supported currency.",
+      );
+      if (currency !== store.currency) {
+        assert(
+          !store.onlinePaymentsEnabled,
+          "Deactivate online payments before changing currency.",
+          409,
+        );
+        for (const kind of ["orders", "vouchers", "checkouts"])
+          assert(
+            !(await this.db.list<{ storeId: string }>(kind)).some(
+              (row) => row.storeId === store.id,
+            ),
+            "Currency cannot change while orders, vouchers or checkouts exist.",
+            409,
+          );
+      }
+      return this.db.put("stores", { ...store, currency: currency as string });
+    });
+  }
   async saveCoffeeRewards(
     user: User,
     storeId: string,
@@ -220,6 +258,7 @@ export class Domain {
     message: string,
     data?: Record<string, string>,
     html?: string,
+    attachments?: EmailAttachment[],
   ) {
     return await this.db.put("jobs", {
       id: id(),
@@ -228,6 +267,7 @@ export class Domain {
       subject,
       message,
       ...(html ? { html } : {}),
+      ...(attachments?.length ? { attachments } : {}),
       data,
       createdAt: Date.now(),
       attempts: 0,
@@ -235,6 +275,22 @@ export class Domain {
   }
   async log(message: string) {
     await this.db.put("logs", { id: id(), message, createdAt: Date.now() });
+  }
+  private async queueReceipt(
+    to: string,
+    details: ReceiptDetails,
+    attachments: EmailAttachment[],
+  ) {
+    const receipt = purchaseReceipt(details, attachments);
+    await this.queue(
+      "email",
+      to,
+      receipt.subject,
+      receipt.message,
+      undefined,
+      receipt.html,
+      receipt.attachments,
+    );
   }
   async requestCode(raw: unknown) {
     const address = email(raw);
@@ -958,11 +1014,20 @@ export class Domain {
       );
     const expiresAt = Date.UTC(year, month, 1);
     assert(expiresAt > Date.now(), "Voucher validity must be in the future.");
+    const ownerPurchase =
+      !account.guest && (user.role === "owner" || user.role === "admin");
+    const assignedEmail =
+      ownerPurchase &&
+      body.recipientEmail !== undefined &&
+      body.recipientEmail !== ""
+        ? email(body.recipientEmail)
+        : account.email;
     const payload = {
       quantity,
       amount,
       expiresAt,
-      assignedEmail: account.email,
+      assignedEmail,
+      ...(ownerPurchase ? { ownerPurchase: true } : {}),
       ...(account.guest ? { guestPurchase: true } : {}),
     };
     const total = quantity * amount;
@@ -1021,6 +1086,7 @@ export class Domain {
     if (amount > 0 && !(type === "vouchers" && payload.cashPending === true))
       await this.requireCardPayments(user);
     const checkout = await this.db.put("checkouts", {
+      orderNumber: await nextOrderNumber(this.db),
       id: id(),
       userId: user.id,
       storeId: store.id,
@@ -1063,9 +1129,28 @@ export class Domain {
     );
     const user = await this.account(c.userId);
     assert(user && !user.disabled, "Account unavailable.", 403);
+    const store = await this.db.get<Store>("stores", c.storeId);
+    assert(store, "Cafe not found.", 404);
+    const orderNumber = c.orderNumber ?? (await nextOrderNumber(this.db));
+    const attachments = await receiptLogo(store.logo);
     let result: any;
     if (c.type === "vouchers") {
       const assignedEmail = c.payload.assignedEmail || user.email;
+      if (
+        c.payload.ownerPurchase &&
+        !(await this.db.list<User>("users")).some(
+          (account) => account.email === assignedEmail,
+        )
+      )
+        await this.db.put<User>("users", {
+          id: id(),
+          email: assignedEmail,
+          role: "customer",
+          name: "",
+          phone: "",
+          orderNotifications: true,
+          announcements: true,
+        });
       const vouchers: Voucher[] = [];
       for (let i = 0; i < c.payload.quantity; i++) {
         let code: string;
@@ -1089,13 +1174,39 @@ export class Domain {
           } as Voucher),
         );
       }
-      await this.queue(
-        "email",
-        assignedEmail,
-        "Your Café voucher receipt",
-        `Receipt ${c.id}: ${vouchers.length} vouchers. Total ${c.currency.toUpperCase()} ${((c.payload.total ?? c.amount) / 100).toFixed(2)}. Voucher credit ${((c.payload.voucherAmount ?? 0) / 100).toFixed(2)}. Payment: ${payment}.${c.payload.guestPurchase ? ` Voucher codes: ${vouchers.map((v) => v.code).join(", ")}. Keep these codes private.` : " Sign in to view your vouchers."}`,
-      );
+      const receipt: ReceiptDetails = {
+        store,
+        reference: orderNumber,
+        placedAt: c.createdAt,
+        purchaserEmail: user.email,
+        recipientEmail: assignedEmail,
+        lines: [
+          {
+            name: "Cafe voucher",
+            quantity: c.payload.quantity,
+            unitAmount: c.payload.amount,
+            description: `Valid until ${new Date(c.payload.expiresAt - 1).toLocaleDateString("en-AU", { timeZone: "UTC", dateStyle: "medium" })}`,
+          },
+        ],
+        total: c.payload.total ?? c.amount,
+        voucherAmount: c.payload.voucherAmount ?? 0,
+        rewardAmount: 0,
+        paidAmount: c.amount,
+        payment,
+        vouchers,
+      };
+      await this.queueReceipt(assignedEmail, receipt, attachments);
+      if (c.payload.ownerPurchase) {
+        const owner = await this.db.get<User>("users", store.ownerId);
+        if (owner && owner.email !== assignedEmail)
+          await this.queueReceipt(
+            owner.email,
+            { ...receipt, ownerConfirmation: true },
+            attachments,
+          );
+      }
       result = {
+        orderNumber,
         voucherCount: vouchers.length,
         assignedEmail,
         ...(c.payload.guestPurchase
@@ -1110,7 +1221,6 @@ export class Domain {
       };
     } else {
       const p = c.payload;
-      const store = (await this.db.get<Store>("stores", c.storeId))!;
       const coffeePurchased =
         p.coffeePurchased ??
         purchasedCoffees(
@@ -1127,6 +1237,8 @@ export class Domain {
         });
       }
       const order: Order = {
+        orderNumber,
+        customerEmail: user.email,
         coffeePurchased,
         coffeeRewardsRedeemed: p.coffeeRewardUsed ?? 0,
         coffeeRewardAmount: p.coffeeRewardAmount ?? 0,
@@ -1157,11 +1269,23 @@ export class Domain {
           `${order.customer}: ${order.lines.map((l) => `${l.quantity} × ${l.name}`).join(", ")}`,
           { orderId: order.id },
         );
-      await this.queue(
-        "email",
+      await this.queueReceipt(
         user.email,
-        "Your Café order receipt",
-        `Order ${order.id}. Total ${c.currency.toUpperCase()} ${(p.total / 100).toFixed(2)}. Your order will be ready shortly. Thank you.`,
+        {
+          store,
+          reference: orderNumber,
+          placedAt: order.createdAt,
+          customerName: order.customer,
+          purchaserEmail: user.email,
+          recipientEmail: user.email,
+          lines: order.lines,
+          total: p.total,
+          voucherAmount: p.voucherAmount ?? 0,
+          rewardAmount: p.coffeeRewardAmount ?? 0,
+          paidAmount: c.amount,
+          payment,
+        },
+        attachments,
       );
       result = order;
     }
@@ -1180,7 +1304,13 @@ export class Domain {
         await this.db.put("vouchers", { ...voucher, balance });
       }
     }
-    await this.db.put("checkouts", { ...c, status: "fulfilled", result });
+    await this.db.put("checkouts", {
+      ...c,
+      status: "fulfilled",
+      result,
+      payment,
+      orderNumber,
+    });
     return result;
   }
   async confirmVoucherCashPayment(user: User, checkoutId: string) {
@@ -1309,6 +1439,7 @@ export class Domain {
           quantity: integer(line.quantity, 1, 99),
           note: typeof line.note === "string" ? line.note.slice(0, 500) : "",
           name: item.subcategory,
+          category: item.category,
           description: description.join(", "),
           unitAmount,
           coffeeEligible: isCoffeeItem(item),
@@ -1715,6 +1846,20 @@ export class Domain {
     }
     return await this.db.put("users", profile);
   }
+  async ownerOrderReport(user: User, body: any) {
+    this.require(user, ["owner"]);
+    return this.db.atomic(async () => {
+      const store = await this.ownedStore(user);
+      const startDate = text(body.startDate, 10),
+        endDate = text(body.endDate, 10);
+      try {
+        reportDateRange(startDate, endDate);
+      } catch (error) {
+        throw new AppError((error as Error).message, 400);
+      }
+      return buildOrderReport(this.db, store, startDate, endDate);
+    });
+  }
   async sendFeedback(user: User, body: any) {
     this.require(user, ["customer", "owner"]);
     return this.db.atomic(async () => {
@@ -1850,6 +1995,7 @@ export class Domain {
         .sort((a, b) => b.createdAt - a.createdAt)
         .map((checkout) => ({
           id: checkout.id,
+          orderNumber: checkout.orderNumber,
           storeId: checkout.storeId,
           email: checkout.payload.assignedEmail,
           quantity: checkout.payload.quantity,
@@ -1931,6 +2077,7 @@ export class Domain {
         "Miren A.",
       ].entries())
         await this.db.put("orders", {
+          orderNumber: await nextOrderNumber(this.db),
           id: id(),
           storeId: "demo-cafe",
           userId: "demo-customer-user",

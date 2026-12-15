@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { OwnerOrderReport } from "./order-reports";
 import type {
   Bootstrap,
   CartLine,
@@ -8,6 +9,8 @@ import type {
   VoucherPurchaseConfirmation,
 } from "./types";
 export interface AppContextValue {
+  ownerReport: OwnerOrderReport | null;
+  setOwnerReport: (report: OwnerOrderReport | null) => void;
   data: Bootstrap;
   refresh: () => Promise<void>;
   nav: (page: string) => void;

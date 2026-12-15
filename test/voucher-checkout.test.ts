@@ -13,7 +13,7 @@ const form = {
   year: new Date().getUTCFullYear() + 1,
   storeId: "demo-cafe",
 };
-test("owner and admin generate vouchers directly into their accounts with one receipt and no invitations", async () => {
+test("owner and admin generate vouchers into their accounts with receipts, owner confirmation and no invitations", async () => {
   const db = new Database();
   const d = new Domain(db, true);
   try {
@@ -57,8 +57,16 @@ test("owner and admin generate vouchers directly into their accounts with one re
     }
     assert.equal((await db.list("users")).length, userCount);
     const jobs = await db.list<Job>("jobs");
-    assert.equal(jobs.length, 2);
-    assert.ok(jobs.every((job) => job.subject === "Your Café voucher receipt"));
+    assert.equal(jobs.length, 3);
+    assert.equal(
+      jobs.filter((job) => job.subject === "Your Café voucher receipt").length,
+      2,
+    );
+    assert.equal(
+      jobs.filter((job) => job.subject.endsWith("Voucher purchase confirmed"))
+        .length,
+      1,
+    );
     const customer = (await db.get<User>("users", "demo-customer-user"))!;
     const purchase = await d.generateDraft(customer, form);
     assert.equal(purchase.store.id, "demo-cafe");

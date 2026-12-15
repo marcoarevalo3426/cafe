@@ -97,6 +97,16 @@ export async function exportJSON(data: unknown, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 500);
 }
+export async function exportCSV(data: string, name: string) {
+  const url = URL.createObjectURL(
+    new Blob([data], { type: "text/csv;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
 export const checkoutParams = () => ({
   signIn: new URLSearchParams(location.search).get("signin") === "1",
   checkout: new URLSearchParams(location.search).get("checkout"),

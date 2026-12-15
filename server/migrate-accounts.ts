@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Storage } from "./storage";
 import { migrateCustomerProfiles } from "./customer-profile";
+import { migrateOrderNumbers } from "./order-numbers";
 
 // One-time compatibility upgrade for databases created before direct accounts.
 // Originals are archived before the retired entities and links are removed.
@@ -88,4 +89,5 @@ async function migrateDirectAccounts(db: Storage) {
 export async function migrateAccounts(db: Storage) {
   await migrateDirectAccounts(db);
   await migrateCustomerProfiles(db);
+  await migrateOrderNumbers(db);
 }

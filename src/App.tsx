@@ -45,6 +45,8 @@ import {
 } from "./types";
 import Auth from "./Auth";
 import FAQ from "./FAQ";
+import OrderReport from "./OrderReport";
+import type { OwnerOrderReport } from "./order-reports";
 import MenuBuilder from "./MenuBuilder";
 import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
 import {
@@ -99,6 +101,7 @@ export default function App() {
     [storeId, setStore] = useState(""),
     [selectedItem, setSelectedItem] = useState<MenuItem | null>(null),
     [lastOrder, setLastOrder] = useState<Order | null>(null),
+    [ownerReport, setOwnerReport] = useState<OwnerOrderReport | null>(null),
     [voucherConfirmation, setVoucherConfirmation] =
       useState<VoucherPurchaseConfirmation | null>(null),
     [selectedVoucherPurchase, setSelectedVoucherPurchase] =
@@ -129,6 +132,7 @@ export default function App() {
                 next.user.role !== "owner"))))
       ) {
         setCart([]);
+        setOwnerReport(null);
         setSelectedItem(null);
         setLastOrder(null);
         setVoucherConfirmation(null);
@@ -187,6 +191,7 @@ export default function App() {
     await api("/auth/logout", {});
     await setSession(null);
     setCart([]);
+    setOwnerReport(null);
     setLastOrder(null);
     setVoucherConfirmation(null);
     setSelectedVoucherPurchase(null);
@@ -477,6 +482,14 @@ export default function App() {
     case "Settings":
       content = <Settings />;
       break;
+    case "Order report":
+      content =
+        owner && ownerReport && ownerReport.storeId === data.user?.storeId ? (
+          <OrderReport report={ownerReport} />
+        ) : (
+          <Empty>Generate an order report from Settings.</Empty>
+        );
+      break;
     case "Payment method":
       content = <PaymentMethods />;
       break;
@@ -522,6 +535,8 @@ export default function App() {
   return (
     <AppContext.Provider
       value={{
+        ownerReport,
+        setOwnerReport,
         data,
         refresh,
         nav,
@@ -897,7 +912,7 @@ function Orders({
             >
               <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
                 <Copy style={{ textAlign: "center", fontWeight: "700" }}>
-                  Voucher order
+                  Voucher order #{row.purchase.orderNumber ?? "—"}
                 </Copy>
                 <Copy style={{ textAlign: "center" }}>
                   {row.purchase.quantity} x vouchers worth{" "}
@@ -977,6 +992,9 @@ function Orders({
                         .map((n, j) => (j === 0 ? n : n[0] + "."))
                         .join(" ")}
                 </Copy>
+                <Small style={{ textAlign: "center" }}>
+                  Order #{o.orderNumber ?? "—"}
+                </Small>
                 {!owner && (
                   <Small style={{ textAlign: "center" }}>
                     {new Date(o.createdAt).toLocaleString("en-AU", {
