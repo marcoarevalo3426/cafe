@@ -11,11 +11,7 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const d = new Domain(db, true);
   await d.seed();
   const adminLogin = await d.localTestingSignIn("marevalo@nepgroup.com");
-  const admin = await d.chooseAccount(
-    adminLogin.user,
-    "admin",
-    adminLogin.token,
-  );
+  const admin = adminLogin.user;
   const ownerLogin = await d.testingLogin("owner");
   const customerLogin = await d.testingLogin("customer");
   const cafe = (await db.get<Store>("stores", "demo-cafe"))!;
@@ -237,22 +233,26 @@ test("invalid allocation and unprivileged requests cannot change account details
 
 test("transferring an administrator's cafe ends the old owner session but retains administrator privileges", async (t) => {
   const { db, d, nextOwner, adminLogin, admin, assign } = await setup(t);
-  const selected = await d.chooseAccount(admin, "owner", adminLogin.token);
+  const selected = { ...admin, role: "owner" as const, storeId: "demo-cafe" };
+  await db.put("users", selected);
+  await db.put("stores", {
+    ...(await db.get<Store>("stores", selected.storeId))!,
+    ownerId: admin.id,
+  });
   const secondLogin = await d.localTestingSignIn(admin.email);
-  await d.chooseAccount(secondLogin.user, "owner", secondLogin.token);
-  await d.chooseAccount(selected, "admin", adminLogin.token);
-  assert.equal((await assign(nextOwner, selected.storeId!)).status, 200);
+  const otherAdmin = await d.localTestingSignIn("marco.arevalo3426@gmail.com");
+  assert.equal(
+    (await assign(nextOwner, selected.storeId!, otherAdmin.token)).status,
+    200,
+  );
   assert.equal((await d.authenticate(adminLogin.token))!.role, "admin");
-  assert.equal((await d.authenticate(secondLogin.token))!.role, undefined);
+  assert.equal((await d.authenticate(secondLogin.token))!.role, "admin");
   assert.equal((await db.get<User>("users", admin.id))!.storeId, undefined);
   await assert.rejects(
     d.ownedStore(selected, selected.storeId),
     /Cafe not found/,
   );
-  assert.equal(
-    (await d.chooseAccount(admin, "admin", secondLogin.token)).role,
-    "admin",
-  );
+  assert.equal(admin.role, "admin");
 });
 
 test("a failed ownership transfer rolls back the cafe and both owner account links atomically", async (t) => {

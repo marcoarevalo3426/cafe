@@ -4,7 +4,6 @@ import { Database } from "./support/database";
 import { Domain, digest } from "../server/domain";
 import { migrateAccounts } from "../server/migrate-accounts";
 import { createApp } from "../server/app";
-import { accountChoices, testingAccountChoices } from "../src/account-choices";
 import type { User, Voucher } from "../src/types";
 
 test("retiring legacy organisation accounts preserves voucher value, assignments, reservations and paid checkout history", async () => {
@@ -164,14 +163,6 @@ test("only Customer, Cafe Owner and allowlisted Admin remain; retired endpoints 
   const server = createApp(d).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.on("listening", resolve));
   try {
-    assert.deepEqual(
-      accountChoices({ user: null }).map((choice) => choice.role),
-      ["owner", "customer"],
-    );
-    assert.deepEqual(
-      testingAccountChoices({ user: null }).map((choice) => choice.role),
-      ["customer", "owner"],
-    );
     const session = await d.testingLogin("customer");
     const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
     for (const path of ["/recipients", "/vouchers/allocate"]) {

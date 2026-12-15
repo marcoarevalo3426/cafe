@@ -126,10 +126,7 @@ test("API account selection trusts the signed-in session and restricts Admin to 
       );
       const bootstrap = await request("/bootstrap");
       const allowed = email !== "ordinary@example.com";
-      assert.deepEqual(
-        bootstrap.body.accountRoles,
-        allowed ? ["owner", "customer", "admin"] : [],
-      );
+      assert.equal(bootstrap.body.accountRoles, undefined);
       assert.equal(
         (await request("/admin", { action: "settings", price: 2900 })).status,
         allowed ? 200 : 403,
@@ -138,7 +135,7 @@ test("API account selection trusts the signed-in session and restricts Admin to 
         role: "admin",
         email: "marco.arevalo3426@gmail.com",
       });
-      assert.equal(selection.status, allowed ? 200 : 400);
+      assert.equal(selection.status, allowed ? 409 : 400);
       if (allowed) {
         assert.equal(
           (await request("/admin", { action: "settings", price: 2900 })).status,
@@ -146,13 +143,13 @@ test("API account selection trusts the signed-in session and restricts Admin to 
         );
         assert.equal(
           (await request("/auth/role", { role: "customer" })).status,
-          200,
+          409,
         );
         assert.equal(
           (await request("/admin", { action: "settings", price: 1 })).status,
-          403,
+          200,
         );
-        assert.equal((await request("/bootstrap")).body.users, undefined);
+        assert.ok((await request("/bootstrap")).body.users);
       }
     }
   } finally {

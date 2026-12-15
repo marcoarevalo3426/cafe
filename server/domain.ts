@@ -288,18 +288,9 @@ export class Domain {
         "Incorrect email or password.",
         403,
       );
-    const session = await this.signIn(address);
-    if (isAdminAccount(session.user))
-      return {
-        ...session,
-        user: await this.chooseAccount(
-          session.user,
-          stored?.role ?? "admin",
-          session.token,
-        ),
-      };
-    return session;
+    return this.signIn(address);
   }
+
   async passwordRequired(raw: unknown) {
     const address = email(raw);
     const user = (await this.db.list<User>("users")).find(
@@ -427,16 +418,7 @@ export class Domain {
         (account) => account.email === address,
       );
       if (!user) return null;
-      const session = await this.createSession(user, true);
-      if (isAdminAccount(user) && user.role) {
-        const selected = await this.chooseAccount(
-          user,
-          user.role,
-          session.token,
-        );
-        return { ...session, user: selected };
-      }
-      return session;
+      return this.createSession(user, true);
     });
   }
   private async signIn(
@@ -485,6 +467,12 @@ export class Domain {
     });
     assert(valid, "Invalid code. Please try again.");
   }
+  private accountUser(user: User): User {
+    if (user.role === "admin" && !isAdminAccount(user))
+      return { ...user, role: undefined };
+    if (!user.role && isAdminAccount(user)) return { ...user, role: "admin" };
+    return user;
+  }
   private async createSession(
     user: User,
     testing = false,
@@ -492,15 +480,13 @@ export class Domain {
   ) {
     assert(!user.disabled, "This account has been disabled.", 403);
     const token = (testing ? "testing_" : "") + randomBytes(32).toString("hex");
-    const chooseAccount = isAdminAccount(user);
     await this.db.put("sessions", {
       id: digest(token),
       userId: user.id,
       expires: Date.now() + 30 * 86400000,
-      ...(chooseAccount ? { activeRole: null } : {}),
       ...(testEmailSignIn ? { testEmailSignIn: true } : {}),
     });
-    return { token, user: chooseAccount ? { ...user, role: undefined } : user };
+    return { token, user: this.accountUser(user) };
   }
   async testingLogin(role: unknown) {
     assert(this.demo, "Testing mode is unavailable.", 404);
@@ -591,19 +577,9 @@ export class Domain {
     if (user.guest) return user;
     if (session?.testEmailSignIn && !emailVerificationExempt(user.email))
       return null;
-    if (isAdminAccount(user)) {
-      const role = session?.activeRole;
-      return {
-        ...user,
-        role:
-          role && ["owner", "customer", "admin"].includes(role)
-            ? role
-            : undefined,
-      };
-    }
-    if (user.role === "admin") return { ...user, role: undefined };
-    return user;
+    return this.accountUser(user);
   }
+
   async logout(user: User) {
     await this.db.atomic(async () => {
       for (const session of await this.db.list<Session>("sessions"))
@@ -615,76 +591,36 @@ export class Domain {
     ))
       await this.db.delete("devices", p.id);
   }
-  async setRole(user: User, raw: unknown) {
-    user = (await this.db.get<User>("users", user.id)) ?? user;
-    assert(!user.role, "Your account role is already set.", 409);
-    assert(["owner", "customer"].includes(String(raw)), "Select a valid role.");
-    user.role = raw as Role;
-    if (raw === "owner") {
-      const store: Store = {
-        id: id(),
-        ownerId: user.id,
-        name: "My Cafe",
-        address: "",
-        phone: "",
-        currency: "AUD",
-        logo: "",
-        tier: "free",
-        subscription: "Free",
-      };
-      await this.db.put("stores", store);
-      user.storeId = store.id;
-    }
-    return await this.db.put("users", user);
-  }
-  async chooseAccount(user: User, raw: unknown, token?: string) {
+  async setRole(user: User, raw: unknown, admin?: User) {
     return this.db.atomic(async () => {
-      const stored = await this.db.get<User>("users", user.id);
-      const session = token
-        ? await this.db.get<Session>("sessions", digest(token))
-        : undefined;
+      if (admin) this.require(admin, ["admin"]);
+      user = (await this.db.get<User>("users", user.id)) ?? user;
       assert(
-        stored &&
-          !stored.disabled &&
-          session?.userId === stored.id &&
-          session.expires > Date.now() &&
-          (!session.testEmailSignIn || emailVerificationExempt(stored.email)),
-        "Please sign in to continue.",
-        401,
+        !user.role && (!isAdminAccount(user) || admin),
+        "Your account role is already set.",
+        409,
       );
-      if (!isAdminAccount(stored)) return this.setRole(stored, raw);
       assert(
-        ["owner", "customer", "admin"].includes(String(raw)),
-        "Select a valid account.",
+        ["owner", "customer"].includes(String(raw)),
+        "Select a valid role.",
       );
+      user.role = raw as Role;
       if (raw === "owner") {
-        let store =
-          (await this.db.list<Store>("stores")).find(
-            (store) =>
-              store.ownerId === stored.id && store.id === stored.storeId,
-          ) ??
-          (await this.db.list<Store>("stores")).find(
-            (store) => store.ownerId === stored.id,
-          );
-        if (!store)
-          store = await this.db.put("stores", {
-            id: id(),
-            ownerId: stored.id,
-            name: "My Cafe",
-            address: "",
-            phone: "",
-            currency: "AUD",
-            logo: "",
-            tier: "free",
-            subscription: "Free",
-          } as Store);
-        if (stored.storeId !== store.id) {
-          stored.storeId = store.id;
-          await this.db.put("users", stored);
-        }
+        const store: Store = {
+          id: id(),
+          ownerId: user.id,
+          name: "My Cafe",
+          address: "",
+          phone: "",
+          currency: "AUD",
+          logo: "",
+          tier: "free",
+          subscription: "Free",
+        };
+        await this.db.put("stores", store);
+        user.storeId = store.id;
       }
-      await this.db.put("sessions", { ...session, activeRole: raw as Role });
-      return { ...stored, role: raw as Role };
+      return await this.db.put("users", user);
     });
   }
   require(user: User, roles: Role[]) {
@@ -732,12 +668,6 @@ export class Domain {
           else {
             delete updated.storeId;
             if (updated.role === "owner") delete updated.role;
-            for (const session of await this.db.list<Session>("sessions"))
-              if (
-                session.userId === previousOwner.id &&
-                session.activeRole === "owner"
-              )
-                await this.db.put("sessions", { ...session, activeRole: null });
           }
           await this.db.put("users", updated);
         }
@@ -1862,7 +1792,6 @@ export class Domain {
     if (!user)
       return {
         user: null,
-        accountRoles: [],
         stores,
         menu: await this.db.list<MenuItem>("menu"),
         orders: [],
@@ -1887,7 +1816,6 @@ export class Domain {
         : {}),
       appLogo: settings.defaultLogo ?? "",
       ...(admin || owner ? { feedback: await this.feedbackInbox(user) } : {}),
-      accountRoles: isAdminAccount(user) ? ["owner", "customer", "admin"] : [],
       stores,
       menu: (await this.db.list<MenuItem>("menu")).filter(
         (m) => !owner || m.storeId === user.storeId,

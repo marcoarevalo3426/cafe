@@ -148,7 +148,6 @@ export interface Bootstrap {
   guest?: boolean;
   guestEmail?: string;
   appLogo?: string;
-  accountRoles?: Role[];
   stores: Store[];
   menu: MenuItem[];
   orders: Order[];

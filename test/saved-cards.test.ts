@@ -14,7 +14,6 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const d = new Domain(db, true);
   await d.seed();
   const admin = await d.localTestingSignIn("marevalo@nepgroup.com");
-  await d.chooseAccount(admin.user, "admin", admin.token);
   const customer = await d.testingLogin("customer");
   const owner = await d.testingLogin("owner");
   const store = (await db.get<Store>("stores", "demo-cafe"))!;

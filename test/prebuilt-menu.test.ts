@@ -13,7 +13,7 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const createOwner = async (email: string) => {
     const otp = await d.requestCode(email);
     const login = await d.verify(email, otp.developmentCode);
-    return d.chooseAccount(login.user, "owner", login.token);
+    return d.setRole(login.user, "owner");
   };
   const owner = await createOwner("catalog-owner@cafe.test");
   return { db, d, owner, createOwner };

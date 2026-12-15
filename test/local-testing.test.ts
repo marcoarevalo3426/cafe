@@ -6,7 +6,6 @@ import { Database } from "./support/database";
 import { Domain } from "../server/domain";
 import { createApp } from "../server/app";
 import { isLocalTestingRequest } from "../server/local-testing";
-import { testingAccountChoices } from "../src/account-choices";
 import type { User } from "../src/types";
 
 const request = (
@@ -58,21 +57,6 @@ test("local testing rejects public hosts, remote peers, and forged forwarded hea
       }),
     ),
     false,
-  );
-});
-
-test("the local login Testing mode modal offers Admin before signing in", () => {
-  assert.deepEqual(
-    testingAccountChoices({ user: null, testingModeAvailable: true }).map(
-      (choice) => choice.label,
-    ),
-    ["Customer", "Cafe owner", "Admin"],
-  );
-  assert.deepEqual(
-    testingAccountChoices({ user: null, testingModeAvailable: false }).map(
-      (choice) => choice.role,
-    ),
-    ["customer", "owner"],
   );
 });
 
@@ -178,19 +162,15 @@ test("local Testing mode skips codes for designated emails, opens account choice
       const { token, user } = await response.json();
       assert.match(token, /^testing_/);
       assert.equal(user.email, email.trim().toLowerCase());
-      assert.equal(user.role, undefined);
+      assert.equal(user.role, "admin");
       const data = await (
         await fetch(`${base}/bootstrap`, {
           headers: { Authorization: `Bearer ${token}` },
         })
       ).json();
-      assert.deepEqual(data.accountRoles, ["owner", "customer", "admin"]);
-      assert.ok(
-        testingAccountChoices(data).some((choice) => choice.role === "admin"),
-      );
-      const admin = await post("/auth/role", { role: "admin" }, token);
-      assert.equal(admin.status, 200);
-      assert.equal((await admin.json()).email, email.trim().toLowerCase());
+      assert.equal(data.accountRoles, undefined);
+      const attempt = await post("/auth/role", { role: "customer" }, token);
+      assert.equal(attempt.status, 409);
       d.demo = false;
       assert.equal(await d.authenticate(token), null);
       assert.equal((await post("/auth/testing", { email })).status, 404);
@@ -225,7 +205,6 @@ test("local sign-in recognizes existing emails without a code and preserves thei
   const customer = (await db.get<User>("users", "demo-customer-user"))!;
   await db.put("users", { ...customer, cardPaymentsDisabled: true });
   const admin = await d.localTestingSignIn("marevalo@nepgroup.com");
-  await d.chooseAccount(admin.user, "admin", admin.token);
   const server = createApp(d).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.on("listening", resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -344,7 +323,6 @@ test("public requests cannot expose Testing mode or reuse a local test session",
   const d = new Domain(db, true);
   await d.seed();
   const session = await d.localTestingSignIn("marevalo@nepgroup.com");
-  await d.chooseAccount(session.user, "admin", session.token);
   const server = createApp(d).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.on("listening", resolve));
   const base = `http://127.0.0.1:${(server.address() as any).port}/api`;

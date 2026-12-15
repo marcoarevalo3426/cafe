@@ -273,12 +273,7 @@ export function createApp(
   app.post("/api/auth/role", auth, async (req, res) => {
     res.json(
       await d.db.atomic(
-        async () =>
-          await d.chooseAccount(
-            res.locals.user,
-            req.body.role,
-            res.locals.sessionToken,
-          ),
+        async () => await d.setRole(res.locals.user, req.body.role),
       ),
     );
   });
@@ -986,7 +981,7 @@ export function createApp(
             });
             if (desiredRole === "owner" && selectedCafe)
               await d.db.put("users", { ...u, role: "owner" });
-            else await d.setRole(u, desiredRole);
+            else await d.setRole(u, desiredRole, user);
           } else {
             if (u.email !== address)
               u = await d.adminChangeEmail(user, u.id, address);
@@ -1028,7 +1023,7 @@ export function createApp(
               else {
                 u.role = undefined;
                 await d.db.put("users", u);
-                await d.setRole(u, b.role);
+                await d.setRole(u, b.role, user);
               }
             }
           }

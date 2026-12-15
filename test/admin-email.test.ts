@@ -12,7 +12,7 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const d = new Domain(db, true);
   await d.seed();
   const login = await d.localTestingSignIn("marevalo@nepgroup.com");
-  const admin = await d.chooseAccount(login.user, "admin", login.token);
+  const admin = login.user;
   const customer = (await db.get<User>("users", "demo-customer-user"))!;
   const owner = (await db.get<User>("users", "demo-owner"))!;
   const server = createApp(d).listen(0, "127.0.0.1");
@@ -97,15 +97,11 @@ test("Admin can edit owner and admin emails while retaining cafe ownership and a
   assert.equal(currentSession.id, admin.id);
   assert.equal(currentSession.email, "new.admin@example.com");
   assert.doesNotThrow(() => d.require(currentSession, ["admin"]));
-  assert.deepEqual((await d.bootstrap(currentSession)).accountRoles, [
-    "owner",
-    "customer",
-    "admin",
-  ]);
+  assert.equal("accountRoles" in (await d.bootstrap(currentSession)), false);
   // A fresh verified sign-in also retains the admin account's privileges.
   const code = await d.requestCode(currentSession.email);
   const fresh = await d.verify(currentSession.email, code.developmentCode);
-  const selected = await d.chooseAccount(fresh.user, "admin", fresh.token);
+  const selected = fresh.user;
   assert.doesNotThrow(() => d.require(selected, ["admin"]));
   assert.equal(
     (await save(selected, "another.admin@example.com", fresh.token)).status,

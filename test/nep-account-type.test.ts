@@ -13,7 +13,6 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const d = new Domain(db, true);
   await d.seed();
   const root = await d.localTestingSignIn("marco.arevalo3426@gmail.com");
-  await d.chooseAccount(root.user, "admin", root.token);
   const nep: User = {
     id: "nep-managed",
     email: "marevalo@nepgroup.com",
@@ -69,10 +68,8 @@ test("Admin can move the NEP account Customer → Owner → Customer → Owner w
   const again = (await db.get<User>("users", nep.id))!;
   assert.equal(again.storeId, owner.storeId);
   assert.equal((await db.list("stores")).length, count + 1);
-  for (const role of ["customer", "owner", "admin"]) {
-    const selected = await d.chooseAccount(again, role, session.token);
-    assert.equal(selected.role, role);
-  }
+  assert.equal((await d.authenticate(session.token))!.role, "owner");
+  await assert.rejects(d.setRole(again, "admin"), /already set/);
   assert.equal(
     emailVerificationExempt(nep.email, {
       APP_STAGE: "production",
@@ -95,12 +92,9 @@ test("the NEP account can be moved from an Admin default to an allocated cafe wi
   assert.equal((await save({ role: "owner" })).status, 200);
   assert.equal((await db.get<User>("users", nep.id))!.storeId, "demo-cafe");
   assert.equal((await db.list("stores")).length, count);
-  const selected = await d.chooseAccount(
-    (await db.get<User>("users", nep.id))!,
-    "admin",
-    session.token,
-  );
-  assert.doesNotThrow(() => d.require(selected, ["admin"]));
+  const selected = (await d.authenticate(session.token))!;
+  assert.equal(selected.role, "owner");
+  assert.throws(() => d.require(selected, ["admin"]));
   assert.equal((await save({ disabled: true })).status, 400);
 });
 

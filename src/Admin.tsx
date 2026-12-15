@@ -19,7 +19,6 @@ import { api } from "./api";
 import { money, type User, type Store } from "./types";
 import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
-import TestingMode from "./TestingMode";
 import AppLogo from "./AppLogo";
 import FeedbackInbox from "./FeedbackInbox";
 import {
@@ -75,7 +74,6 @@ export default function Admin() {
     );
   return (
     <Section>
-      <TestingMode />
       <Box style={{ gap: 8 }}>
         <Copy>Manage</Copy>
         <Row style={{ flexWrap: "wrap" }}>

@@ -118,24 +118,13 @@ for (const production of [false, true]) {
         const login = await request("/auth/request", { email });
         assert.equal(login.status, 200);
         assert.equal(login.body.user.role, "admin");
-        assert.deepEqual((await request("/bootstrap")).body.accountRoles, [
-          "owner",
-          "customer",
-          "admin",
-        ]);
         assert.equal(
-          (await request("/auth/role", { role: "admin" })).status,
-          200,
+          (await request("/bootstrap")).body.accountRoles,
+          undefined,
         );
+        for (const role of ["admin", "customer", "owner"])
+          assert.equal((await request("/auth/role", { role })).status, 409);
         assert.equal((await request("/bootstrap")).body.user.role, "admin");
-        assert.equal(
-          (await request("/auth/role", { role: "customer" })).status,
-          200,
-        );
-        assert.equal(
-          (await request("/admin", { action: "settings", price: 1 })).status,
-          403,
-        );
       }
       cookies = [];
       const signup = await request(
@@ -146,7 +135,7 @@ for (const production of [false, true]) {
       assert.equal(signup.status, 200);
       assert.equal(signup.body.user.role, undefined);
       assert.doesNotMatch(signup.body.token, /^testing_/);
-      assert.deepEqual((await request("/bootstrap")).body.accountRoles, []);
+      assert.equal((await request("/bootstrap")).body.accountRoles, undefined);
       assert.equal(
         (await request("/auth/role", { role: "admin" })).status,
         400,

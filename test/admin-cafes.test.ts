@@ -20,7 +20,7 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const d = new Domain(db, true);
   await d.seed();
   const login = await d.localTestingSignIn("marevalo@nepgroup.com");
-  const admin = await d.chooseAccount(login.user, "admin", login.token);
+  const admin = login.user;
   const owner = (await db.get<User>("users", "demo-owner"))!;
   const store = (await db.get<Store>("stores", owner.storeId!))!;
   const customerLogin = await d.testingLogin("customer");
@@ -213,8 +213,13 @@ test("deleting one cafe links its owner to their remaining cafe and preserves ad
     ...owner,
     storeId: other.id,
   });
-  const adminOwner = await d.chooseAccount(admin, "owner", login.token);
-  await d.chooseAccount(adminOwner, "admin", login.token);
+  const adminOwner = { ...admin, storeId: "admin-cafe" };
+  await db.put("users", adminOwner);
+  await db.put("stores", {
+    ...store,
+    id: adminOwner.storeId,
+    ownerId: admin.id,
+  });
   assert.equal(
     (await post({ action: "delete-cafe", storeId: adminOwner.storeId })).status,
     200,

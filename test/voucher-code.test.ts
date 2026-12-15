@@ -188,7 +188,7 @@ test("HTTP verification claims a voucher without the generic role-access error a
     assert.equal(verified.balance, source.balance);
     assert.equal(verified.email, undefined);
     assert.equal((await db.get<Voucher>("vouchers", source.id))!.email, email);
-    await d.chooseAccount(login.user, "customer", login.token);
+    await d.setRole(login.user, "customer");
     const wallet = await (
       await fetch(`${base}/bootstrap`, {
         headers: { Authorization: `Bearer ${login.token}` },
@@ -224,7 +224,8 @@ test("verified vouchers complete cart checkout in Owner, Admin and unselected se
     ] as const) {
       const code = await d.requestCode(email);
       const login = await d.verify(email, code.developmentCode!);
-      if (role) await d.chooseAccount(login.user, role, login.token);
+      if (role && role !== login.user.role)
+        await db.put("users", { ...login.user, role });
       const post = (path: string, body: unknown) =>
         fetch(base + path, {
           method: "POST",

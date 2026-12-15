@@ -2,136 +2,153 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Domain, digest, admins } from "../server/domain";
 import { Database } from "./support/database";
+import { createApp } from "../server/app";
 import type { Session } from "../server/storage";
-import type { Store, User } from "../src/types";
-import { accountChoices, testingAccountChoices } from "../src/account-choices";
+import type { User } from "../src/types";
 
-test("both verified allowed emails choose a session account, retain their cafe and cannot use admin actions as a customer", async () => {
+test("sign-in uses saved roles immediately and no longer publishes account choices", async (t) => {
   const db = new Database();
+  t.after(() => db.close());
   const d = new Domain(db, true);
-  try {
-    for (const email of admins) {
-      const otp = await d.requestCode(email);
-      const login = await d.verify(email, otp.developmentCode);
-      assert.equal(login.user.role, undefined);
-      const pending = (await d.authenticate(login.token))!;
-      const initial = await d.bootstrap(pending);
-      assert.deepEqual(initial.accountRoles, ["owner", "customer", "admin"]);
-      assert.ok(
-        testingAccountChoices(initial).some(
-          (choice) => choice.role === "admin",
-        ),
-      );
-      assert.equal(initial.users, undefined);
-      assert.deepEqual(
-        accountChoices(initial).map((x) => x.label),
-        ["Cafe Owner", "Customer", "Admin"],
-      );
-      assert.throws(() => d.require(pending, ["admin"]));
-      let owner = await d.chooseAccount(pending, "owner", login.token);
-      const storeId = owner.storeId;
-      assert.ok(storeId);
-      await d.db.atomic(() => d.addTemplate(owner, "Coffee"));
-      const count = (await db.list("menu")).length;
-      const customer = await d.chooseAccount(owner, "customer", login.token);
-      assert.ok(
-        testingAccountChoices(await d.bootstrap(customer)).some(
-          (choice) => choice.role === "admin",
-        ),
-      );
-      assert.equal((await d.authenticate(login.token))?.role, "customer");
-      assert.throws(() => d.require(customer, ["admin"]));
-      assert.throws(() => d.require(customer, ["owner"]));
-      assert.equal((await d.bootstrap(customer)).users, undefined);
-      owner = await d.chooseAccount(customer, "owner", login.token);
-      assert.equal(owner.storeId, storeId);
-      assert.equal(
-        (await db.list<Store>("stores")).filter((s) => s.ownerId === owner.id)
-          .length,
-        1,
-      );
-      assert.equal((await db.list("menu")).length, count);
-      const admin = await d.chooseAccount(owner, "admin", login.token);
-      assert.doesNotThrow(() => d.require(admin, ["admin"]));
-      assert.ok((await d.bootstrap(admin)).users);
-      const nextOtp = await d.requestCode(email);
-      const nextLogin = await d.verify(email, nextOtp.developmentCode);
-      assert.equal(nextLogin.user.role, undefined);
-      assert.equal((await d.authenticate(nextLogin.token))?.role, undefined);
-      assert.equal((await d.authenticate(login.token))?.role, "admin");
-      await assert.rejects(d.chooseAccount(owner, "organisation", login.token));
-      await assert.rejects(
-        d.chooseAccount(owner, "admin", nextLogin.token + "wrong"),
-      );
-    }
-  } finally {
-    await db.close();
+  await d.seed();
+  for (const address of admins) {
+    const otp = await d.requestCode(address);
+    const verified = await d.verify(address, otp.developmentCode);
+    assert.equal(verified.user.role, "admin");
+    assert.equal((await d.authenticate(verified.token))!.role, "admin");
+    const session = (await db.get<Session>(
+      "sessions",
+      digest(verified.token),
+    ))!;
+    assert.equal("activeRole" in session, false);
+    const initial = await d.bootstrap(verified.user);
+    assert.equal("accountRoles" in initial, false);
+    assert.ok(initial.users);
+    await assert.rejects(d.setRole(verified.user, "owner"), /already set/);
+    assert.equal((await d.signInWithEmail(address)).user.role, "admin");
+  }
+  for (const role of ["owner", "customer"] as const) {
+    const local = await d.testingLogin(role);
+    assert.equal((await d.signInWithEmail(local.user.email)).user.role, role);
+    assert.equal(
+      (await d.localExistingSignIn(local.user.email))!.user.role,
+      role,
+    );
+    await assert.rejects(
+      d.setRole(local.user, role === "owner" ? "customer" : "owner"),
+      /already set/,
+    );
   }
 });
 
-test("ordinary accounts never receive Admin choices and cannot select Admin or change roles", async () => {
+test("old session role overrides are ignored and administrator edits apply to existing sessions", async (t) => {
   const db = new Database();
+  t.after(() => db.close());
   const d = new Domain(db, true);
-  try {
-    const otp = await d.requestCode("ordinary@example.com");
-    const login = await d.verify("ordinary@example.com", otp.developmentCode);
-    const data = await d.bootstrap(login.user);
-    assert.deepEqual(data.accountRoles, []);
-    assert.ok(
-      !testingAccountChoices(data).some((choice) => choice.role === "admin"),
-    );
-    assert.ok(
-      !testingAccountChoices({ user: null, accountRoles: ["admin"] }).some(
-        (choice) => choice.role === "admin",
-      ),
-    );
-    assert.ok(!accountChoices(data).some((x) => x.role === "admin"));
-    assert.ok(
-      !accountChoices({ user: null, accountRoles: ["admin"] }).some(
-        (x) => x.role === "admin",
-      ),
-    );
-    await assert.rejects(d.chooseAccount(login.user, "admin", login.token));
-    const customer = await d.chooseAccount(login.user, "customer", login.token);
-    await assert.rejects(d.chooseAccount(customer, "owner", login.token));
+  await d.seed();
+  const admin = await d.localTestingSignIn("marevalo@nepgroup.com");
+  const customer = await d.testingLogin("customer");
+  for (const [login, override] of [
+    [admin, "customer"],
+    [customer, "admin"],
+  ] as const) {
     const session = (await db.get<Session>("sessions", digest(login.token)))!;
-    await db.put("sessions", { ...session, activeRole: "admin" });
-    await db.put("users", { ...customer, role: "admin" });
-    assert.equal((await d.authenticate(login.token))?.role, undefined);
-    assert.throws(() => d.require({ ...customer, role: "admin" }, ["admin"]));
-  } finally {
-    await db.close();
+    await db.put("sessions", { ...session, activeRole: override });
+    assert.equal((await d.authenticate(login.token))!.role, login.user.role);
   }
+  const cafe = (await db.list<any>("stores"))[0];
+  await db.put<User>("users", {
+    ...admin.user,
+    role: "owner",
+    storeId: cafe.id,
+  });
+  assert.equal((await d.authenticate(admin.token))!.role, "owner");
+  assert.equal((await d.signInWithEmail(admin.user.email)).user.role, "owner");
+  await db.put<User>("users", { ...admin.user, role: "customer" });
+  const changed = (await d.authenticate(admin.token))!;
+  assert.equal(changed.role, "customer");
+  assert.throws(() => d.require(changed, ["admin"]));
+  assert.equal((await d.bootstrap(changed)).users, undefined);
+  await db.put<User>("users", { ...customer.user, role: "admin" });
+  assert.equal((await d.authenticate(customer.token))!.role, undefined);
+  await db.put<User>("users", { ...admin.user, disabled: true });
+  assert.equal(await d.authenticate(admin.token), null);
 });
 
-test("legacy allowed sessions show the chooser and concurrent owner selection creates a single cafe", async () => {
+test("signup role selection is one-time, rejects Admin and concurrent requests cannot create duplicate cafes", async (t) => {
   const db = new Database();
-  const d = new Domain(db, false);
-  const user: User = {
+  t.after(() => db.close());
+  const d = new Domain(db, true);
+  const login = await d.signInWithEmail("new-owner@example.com");
+  assert.equal(login.user.role, undefined);
+  await assert.rejects(d.setRole(login.user, "admin"), /valid role/);
+  const choices = await Promise.allSettled([
+    d.setRole(login.user, "owner"),
+    d.setRole(login.user, "customer"),
+  ]);
+  assert.equal(
+    choices.filter((result) => result.status === "fulfilled").length,
+    1,
+  );
+  assert.equal((await db.list("stores")).length, 1);
+  const current = (await d.authenticate(login.token))!;
+  assert.equal(current.role, "owner");
+  await assert.rejects(d.setRole(current, "customer"), /already set/);
+  const legacy = await db.put<User>("users", {
+    ...current,
     id: "legacy-admin",
     email: "marevalo@nepgroup.com",
-    role: "admin",
-    name: "",
-    phone: "",
-    orderNotifications: false,
-    announcements: false,
+    role: undefined,
+  });
+  const direct = await d.signInWithEmail(legacy.email);
+  assert.equal(direct.user.role, "admin");
+  await assert.rejects(d.setRole(legacy, "owner"), /already set/);
+});
+
+test("HTTP role endpoint only sets an initial account role and rejects switching for all existing roles", async (t) => {
+  const db = new Database();
+  t.after(() => db.close());
+  const d = new Domain(db, true);
+  await d.seed();
+  const server = createApp(d).listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.on("listening", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
+  const post = (token: string, role: string) =>
+    fetch(base + "/auth/role", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ role }),
+    });
+  const sessions = [
+    await d.testingLogin("owner"),
+    await d.testingLogin("customer"),
+    await d.localTestingSignIn("marco.arevalo3426@gmail.com"),
+  ];
+  const before = {
+    users: await db.list("users"),
+    stores: await db.list("stores"),
   };
-  try {
-    await db.put("users", user);
-    for (const token of ["legacy-one", "legacy-two"])
-      await db.put("sessions", {
-        id: digest(token),
-        userId: user.id,
-        expires: Date.now() + 60000,
-      });
-    assert.equal((await d.authenticate("legacy-one"))?.role, undefined);
-    const [first, second] = await Promise.all([
-      d.chooseAccount(user, "owner", "legacy-one"),
-      d.chooseAccount(user, "owner", "legacy-two"),
-    ]);
-    assert.equal(first.storeId, second.storeId);
-    assert.equal((await db.list("stores")).length, 1);
-  } finally {
-    await db.close();
+  for (const session of sessions) {
+    for (const role of ["owner", "customer", "admin"])
+      assert.equal((await post(session.token, role)).status, 409);
+    const bootstrap = await (
+      await fetch(base + "/bootstrap", {
+        headers: { Authorization: `Bearer ${session.token}` },
+      })
+    ).json();
+    assert.equal(bootstrap.user.role, session.user.role);
+    assert.equal(bootstrap.accountRoles, undefined);
   }
+  assert.deepEqual(
+    { users: await db.list("users"), stores: await db.list("stores") },
+    before,
+  );
+  assert.equal((await post("invalid", "owner")).status, 401);
+  const signup = await d.signInWithEmail("new-customer@example.com");
+  assert.equal((await post(signup.token, "customer")).status, 200);
+  assert.equal((await post(signup.token, "owner")).status, 409);
 });

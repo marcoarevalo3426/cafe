@@ -14,7 +14,6 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const customer = (await db.get<User>("users", "demo-customer-user"))!;
   const owner = (await db.get<User>("users", "demo-owner"))!;
   const adminSession = await d.localTestingSignIn("marevalo@nepgroup.com");
-  await d.chooseAccount(adminSession.user, "admin", adminSession.token);
   const customerSession = await d.testingLogin("customer");
   const ownerSession = await d.testingLogin("owner");
   const item = (await db.list<MenuItem>("menu"))[0];

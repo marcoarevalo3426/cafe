@@ -64,7 +64,7 @@ async function main() {
     const state = await bootstrap.json();
     assert.equal(state.user.email, email);
     assert.equal(state.testingModeAvailable, false);
-    assert.deepEqual(state.accountRoles, []);
+    assert.equal(state.accountRoles, undefined);
     const forbidden = await fetch(`${deployment.Website}/api/admin`, {
       method: "POST",
       headers: {

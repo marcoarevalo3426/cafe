@@ -4,7 +4,6 @@ import { Copy, Card, Btn, Field, ErrorText, Small, Link } from "./ui";
 import { api, setSession } from "./api";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
-import { accountChoices } from "./account-choices";
 import { APP_LOADING_TEXT } from "./brand";
 export default function Auth() {
   const { data, refresh, nav, run, setStoreId, logout } = useApp();
@@ -119,10 +118,11 @@ export default function Auth() {
           </>
         ) : (
           <>
-            <Copy>
-              {data.accountRoles?.length ? "Choose account" : "Sign up as"}
-            </Copy>
-            {accountChoices(data).map((account) => (
+            <Copy>Sign up as</Copy>
+            {[
+              { role: "owner" as const, label: "Cafe Owner" },
+              { role: "customer" as const, label: "Customer" },
+            ].map((account) => (
               <Btn key={account.role} onPress={() => void role(account.role)}>
                 {account.label}
               </Btn>
