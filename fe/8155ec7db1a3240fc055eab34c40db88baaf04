@@ -1,0 +1,72 @@
+scripts/smoke-aws.ts
+  s_28d8a426d303da::t_015ce231c18b5e 67
+test/voucher-assignment.test.ts
+  s_28d8a426d303da::t_69d6527e546093 16
+test/voucher-code.test.ts
+  s_28d8a426d303da::t_015ce231c18b5e 227-228
+  s_28d8a426d303da::t_69d6527e546093 191
+test/prebuilt-menu.test.ts
+  s_28d8a426d303da::t_69d6527e546093 16
+test/nep-account-type.test.ts
+  s_28d8a426d303da::t_015ce231c18b5e 71-72,95-97
+test/app-logo.test.ts
+  s_28d8a426d303da::t_69d6527e546093 19
+test/domain.test.ts
+  s_28d8a426d303da::t_69d6527e546093 106
+  s_28d8a426d303da::t_015ce231c18b5e 105
+test/account-choice.test.ts
+  s_28d8a426d303da::t_7fe0f150fa0a53 5,7,9,11,13-40,44,46,48-54,56-57,59-75,78,80-98,101-133,135-144,146-153
+src/Auth.tsx
+  s_28d8a426d303da::t_a1a169a2349595 122-125
+  s_28d8a426d303da::t_7fe0f150fa0a53 121
+src/App.tsx
+  s_28d8a426d303da::t_a1a169a2349595 153
+  s_28d8a426d303da::t_7fe0f150fa0a53 351
+test/admin-email.test.ts
+  s_28d8a426d303da::t_69d6527e546093 15,100,104
+server/domain.ts
+  s_28d8a426d303da::t_a1a169a2349595 291,293,421,470-472,474-475,489,580,582
+  s_28d8a426d303da::t_7fe0f150fa0a53 473,597,600-601,604-605,607,609-621,623
+  s_28d8a426d303da::t_67583862720115 594,596,599
+server/app.ts
+  s_28d8a426d303da::t_7fe0f150fa0a53 276
+  s_28d8a426d303da::t_67583862720115 984,1026
+test/feedback.test.ts
+  s_28d8a426d303da::t_69d6527e546093 18
+test/admin-account-cafe.test.ts
+  s_28d8a426d303da::t_69d6527e546093 14
+  s_28d8a426d303da::t_67583862720115 243-245,247
+  s_28d8a426d303da::t_015ce231c18b5e 236-239,241,249
+  s_28d8a426d303da::t_f13cc10717b725 240,246,255
+test/local-testing.test.ts
+  s_28d8a426d303da::t_69d6527e546093 165,171-173
+test/admin-cafes.test.ts
+  s_28d8a426d303da::t_015ce231c18b5e 216-220,222
+  s_28d8a426d303da::t_69d6527e546093 23
+  s_28d8a426d303da::t_bb4341d80d5119 221
+test/square-payments.test.ts
+  s_28d8a426d303da::t_69d6527e546093 17
+test/lambda-http.test.ts
+  s_28d8a426d303da::t_015ce231c18b5e 129,138,146,150,152
+test/customer-voucher-purchase.test.ts
+  s_28d8a426d303da::t_69d6527e546093 18
+test/test-email-sign-in.test.ts
+  s_28d8a426d303da::t_015ce231c18b5e 122,125-126,138
+  s_28d8a426d303da::t_26932f3cc2c879 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fe8155ec7db1a3240fc055eab34c40db88baaf04",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
