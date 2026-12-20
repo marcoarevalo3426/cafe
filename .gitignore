@@ -30,3 +30,6 @@ docs/*.jpg
 migration-bundles/
 *.cafe-backup
 *.migration-key
+
+# Generated promotion flyer previews.
+output/pdf/

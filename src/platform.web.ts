@@ -143,3 +143,17 @@ export const currentLocation = () =>
       { timeout: 10000, maximumAge: 300000, enableHighAccuracy: false },
     );
   });
+
+export async function exportPDF(base64: string, name: string) {
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const url = URL.createObjectURL(
+    new Blob([bytes], { type: "application/pdf" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

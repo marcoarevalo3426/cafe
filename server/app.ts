@@ -500,6 +500,16 @@ export function createApp(
     await d.db.atomic(async () => await d.share(res.locals.user, req.body));
     res.json({ ok: true });
   });
+  app.get("/api/cafes/:id/promotion", auth, async (req, res) => {
+    const store = await d.ownerPromotionStore(res.locals.user, req.params.id);
+    const { buildCafePromotion } = await import("./promotion");
+    res.json(await buildCafePromotion(store.id, origin + prefix));
+  });
+  app.post("/api/cafes/:id/promotion/flyer", auth, async (req, res) => {
+    await d.ownerPromotionStore(res.locals.user, req.params.id);
+    const { buildPromotionFlyer } = await import("./promotion");
+    res.json(await buildPromotionFlyer(origin + prefix));
+  });
   app.post("/api/reports/orders", auth, async (req, res) => {
     res.json(await d.ownerOrderReport(res.locals.user, req.body));
   });

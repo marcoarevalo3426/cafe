@@ -184,3 +184,23 @@ export const currentLocation = async (): Promise<{
 }> => {
   throw new Error("Search by cafe name or suburb on this device.");
 };
+
+export async function exportPDF(base64: string, name: string) {
+  if (Platform.OS === "android") {
+    const { StorageAccessFramework, writeAsStringAsync, EncodingType } =
+      await import("expo-file-system/legacy");
+    const directory =
+      await StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!directory.granted) return;
+    const uri = await StorageAccessFramework.createFileAsync(
+      directory.directoryUri,
+      name,
+      "application/pdf",
+    );
+    await writeAsStringAsync(uri, base64, { encoding: EncodingType.Base64 });
+    return;
+  }
+  const file = new File(Paths.cache, name);
+  await file.write(base64, { encoding: "base64" });
+  await Share.share({ title: name, url: file.uri });
+}

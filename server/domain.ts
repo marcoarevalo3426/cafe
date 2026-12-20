@@ -2110,6 +2110,10 @@ export class Domain {
     }
     return await this.db.put("users", profile);
   }
+  async ownerPromotionStore(user: User, storeId: unknown) {
+    this.require(user, ["owner"]);
+    return this.ownedStore(user, text(storeId));
+  }
   async ownerReportTimeZone(user: User) {
     this.require(user, ["owner"]);
     const store = await this.ownedStore(user);

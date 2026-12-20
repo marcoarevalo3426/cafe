@@ -42,6 +42,7 @@ import FeedbackInbox from "./FeedbackInbox";
 import { OrderReportSettings } from "./OrderReport";
 import OwnerCafeSettings, { OwnerCurrencySettings } from "./OwnerCafeSettings";
 import PasswordSettings from "./PasswordSettings";
+import Promote from "./Promote";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
@@ -351,6 +352,7 @@ export function Settings() {
     "Payments",
     "Rewards",
     "Reports",
+    "Promote",
     "Notifications",
     "Currency",
   ] as const;
@@ -460,6 +462,13 @@ export function Settings() {
             <OrderReportSettings
               key={store.id + ":" + store.address}
               active={activeTab === "Reports"}
+            />
+          </Box>
+          <Box style={{ display: activeTab === "Promote" ? "flex" : "none" }}>
+            <Promote
+              key={store.id}
+              store={store}
+              active={activeTab === "Promote"}
             />
           </Box>
           <Box style={{ display: activeTab === "Currency" ? "flex" : "none" }}>
