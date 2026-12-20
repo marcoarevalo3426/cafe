@@ -8,11 +8,19 @@ import TrashIcon from "./TrashIcon";
 
 const PAGE_SIZE = 5;
 
-export default function FeedbackInbox({ heading }: { heading?: string }) {
+export default function FeedbackInbox({
+  heading,
+  entries: filteredEntries,
+  emptyMessage = "No feedback yet.",
+}: {
+  heading?: string;
+  entries?: Feedback[];
+  emptyMessage?: string;
+}) {
   const { data, run, refresh } = useApp();
   const [page, setPage] = useState(1);
   const [deleting, setDeleting] = useState<Feedback | null>(null);
-  const entries = [...(data.feedback ?? [])].sort(
+  const entries = [...(filteredEntries ?? data.feedback ?? [])].sort(
     (a, b) => b.createdAt - a.createdAt,
   );
   const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
@@ -30,7 +38,7 @@ export default function FeedbackInbox({ heading }: { heading?: string }) {
           {heading}
         </Copy>
       )}
-      {!entries.length && <Empty>No feedback yet.</Empty>}
+      {!entries.length && <Empty>{emptyMessage}</Empty>}
       {entries.slice(offset, offset + PAGE_SIZE).map((feedback) => (
         <Box
           key={feedback.id}

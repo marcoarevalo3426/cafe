@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { passwordLoginFixture } from "./support/auth";
 import assert from "node:assert/strict";
 import { Domain, digest, admins } from "../server/domain";
 import { Database } from "./support/database";
@@ -25,11 +26,14 @@ test("sign-in uses saved roles immediately and no longer publishes account choic
     assert.equal("accountRoles" in initial, false);
     assert.ok(initial.users);
     await assert.rejects(d.setRole(verified.user, "owner"), /already set/);
-    assert.equal((await d.signInWithEmail(address)).user.role, "admin");
+    assert.equal((await passwordLoginFixture(d, address)).user.role, "admin");
   }
   for (const role of ["owner", "customer"] as const) {
     const local = await d.testingLogin(role);
-    assert.equal((await d.signInWithEmail(local.user.email)).user.role, role);
+    assert.equal(
+      (await passwordLoginFixture(d, local.user.email)).user.role,
+      role,
+    );
     assert.equal(
       (await d.localExistingSignIn(local.user.email))!.user.role,
       role,
@@ -63,7 +67,10 @@ test("old session role overrides are ignored and administrator edits apply to ex
     storeId: cafe.id,
   });
   assert.equal((await d.authenticate(admin.token))!.role, "owner");
-  assert.equal((await d.signInWithEmail(admin.user.email)).user.role, "owner");
+  assert.equal(
+    (await passwordLoginFixture(d, admin.user.email)).user.role,
+    "owner",
+  );
   await db.put<User>("users", { ...admin.user, role: "customer" });
   const changed = (await d.authenticate(admin.token))!;
   assert.equal(changed.role, "customer");
@@ -79,7 +86,7 @@ test("signup role selection is one-time, rejects Admin and concurrent requests c
   const db = new Database();
   t.after(() => db.close());
   const d = new Domain(db, true);
-  const login = await d.signInWithEmail("new-owner@example.com");
+  const login = await passwordLoginFixture(d, "new-owner@example.com");
   assert.equal(login.user.role, undefined);
   await assert.rejects(d.setRole(login.user, "admin"), /valid role/);
   const choices = await Promise.allSettled([
@@ -100,7 +107,7 @@ test("signup role selection is one-time, rejects Admin and concurrent requests c
     email: "marevalo@nepgroup.com",
     role: undefined,
   });
-  const direct = await d.signInWithEmail(legacy.email);
+  const direct = await passwordLoginFixture(d, legacy.email);
   assert.equal(direct.user.role, "admin");
   await assert.rejects(d.setRole(legacy, "owner"), /already set/);
 });
@@ -148,7 +155,7 @@ test("HTTP role endpoint only sets an initial account role and rejects switching
     before,
   );
   assert.equal((await post("invalid", "owner")).status, 401);
-  const signup = await d.signInWithEmail("new-customer@example.com");
+  const signup = await passwordLoginFixture(d, "new-customer@example.com");
   assert.equal((await post(signup.token, "customer")).status, 200);
   assert.equal((await post(signup.token, "owner")).status, 409);
 });

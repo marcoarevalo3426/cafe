@@ -298,24 +298,40 @@ test("invalid bulk operations roll back all selected voucher changes", async () 
   assert.ok(await db.get("vouchers", v.id));
   await db.close();
 });
-test("cleanup removes expired linked vouchers and respects six-month and two-year order retention", async () => {
+test("cleanup removes expired linked vouchers and respects twelve-month and two-year order retention", async () => {
   const { d, db } = await setup();
   const v = (await db.list<Voucher>("vouchers"))[0];
   await db.put("vouchers", { ...v, expiresAt: 1 });
   const o = (await db.list<Order>("orders"))[0];
+  const thirteenMonthsAgo = new Date();
+  thirteenMonthsAgo.setUTCMonth(thirteenMonthsAgo.getUTCMonth() - 13);
   const eightMonthsAgo = new Date();
   eightMonthsAgo.setUTCMonth(eightMonthsAgo.getUTCMonth() - 8);
-  await db.put("orders", { ...o, createdAt: eightMonthsAgo.getTime() });
+  await db.put("orders", {
+    ...o,
+    id: "retained-order",
+    createdAt: eightMonthsAgo.getTime(),
+  });
+  await db.put("orders", { ...o, createdAt: thirteenMonthsAgo.getTime() });
   await d.cleanup();
   assert.equal(await db.get("vouchers", v.id), undefined);
   assert.equal(await db.get("orders", o.id), undefined);
+  assert.ok(await db.get("orders", "retained-order"));
   await db.put("stores", {
     ...(await db.get<Store>("stores", "demo-cafe"))!,
     tier: "paid",
   });
-  await db.put("orders", { ...o, createdAt: eightMonthsAgo.getTime() });
+  await db.put("orders", { ...o, createdAt: thirteenMonthsAgo.getTime() });
+  const twentyFiveMonthsAgo = new Date();
+  twentyFiveMonthsAgo.setUTCMonth(twentyFiveMonthsAgo.getUTCMonth() - 25);
+  await db.put("orders", {
+    ...o,
+    id: "old-paid-order",
+    createdAt: twentyFiveMonthsAgo.getTime(),
+  });
   await d.cleanup();
   assert.ok(await db.get("orders", o.id));
+  assert.equal(await db.get("orders", "old-paid-order"), undefined);
   await db.close();
 });
 test("notification opt-out prevents new order push jobs", async () => {

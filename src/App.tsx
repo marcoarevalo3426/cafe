@@ -27,7 +27,7 @@ import {
   Asset,
 } from "./ui";
 import { AppContext } from "./context";
-import { api, initializeSession, setSession } from "./api";
+import { api, initializeSession, setSession, requestKey } from "./api";
 import {
   checkoutParams,
   clearCheckoutParams,
@@ -44,7 +44,11 @@ import {
   type VoucherPurchaseConfirmation,
 } from "./types";
 import Auth from "./Auth";
+import BusinessRegistration, {
+  BusinessVerification,
+} from "./BusinessRegistration";
 import FAQ from "./FAQ";
+import HowToUse from "./HowToUse";
 import OrderReport from "./OrderReport";
 import type { OwnerOrderReport } from "./order-reports";
 import MenuBuilder from "./MenuBuilder";
@@ -58,6 +62,7 @@ import {
   AccountCreated,
 } from "./Customer";
 import { homePage as home, publicPages, navigationItems } from "./navigation";
+import { scopeCafeBootstrap } from "./cafe-scope";
 import { Profile, Settings, PaymentMethods, Feedback } from "./Account";
 import Admin from "./Admin";
 import { SquareIntegrationPage } from "./CafeSettings";
@@ -78,19 +83,9 @@ const initial: Bootstrap = {
   paymentsEnabled: false,
   cards: [],
 };
-function scopeBootstrap(data: Bootstrap): Bootstrap {
-  if (!preferredStoreId || (data.user && data.user.role !== "customer"))
-    return data;
-  return {
-    ...data,
-    stores: data.stores.filter((s) => s.id === preferredStoreId),
-    menu: data.menu.filter((m) => m.storeId === preferredStoreId),
-    orders: data.orders.filter((o) => o.storeId === preferredStoreId),
-    vouchers: data.vouchers.filter((v) => v.storeId === preferredStoreId),
-  };
-}
 export default function App() {
   const [data, setData] = useState(initial),
+    [businessToken, setBusinessToken] = useState(""),
     [page, setPage] = useState("My Cafe"),
     [loading, setLoading] = useState(true),
     [fatal, setFatal] = useState(""),
@@ -120,7 +115,10 @@ export default function App() {
   }, []);
   const refresh = useCallback(async () => {
     const n = ++generation.current;
-    const next = scopeBootstrap(await api<Bootstrap>("/bootstrap"));
+    const next = scopeCafeBootstrap(
+      await api<Bootstrap>("/bootstrap"),
+      preferredStoreId,
+    );
     if (n === generation.current) {
       const previous = current.current;
       if (
@@ -206,12 +204,24 @@ export default function App() {
     setFatal("");
     try {
       await Promise.all([initializeSession(), prepareFonts()]);
-      const next = scopeBootstrap(await api<Bootstrap>("/bootstrap"));
+      const next = scopeCafeBootstrap(
+        await api<Bootstrap>("/bootstrap"),
+        preferredStoreId,
+      );
       current.current = next;
       setData(next);
-      setStore(next.user?.storeId ?? next.stores[0]?.id ?? "");
+      setStore(
+        next.user?.role === "owner"
+          ? (next.user.storeId ?? "")
+          : (next.stores[0]?.id ?? ""),
+      );
       setPage(home(next));
       const params = checkoutParams();
+      if (params.businessVerification) {
+        setBusinessToken(params.businessVerification);
+        setPage("Verify business email");
+        clearCheckoutParams();
+      }
       if (params.signIn && !params.checkout && !params.cancelled) {
         if (!next.user) setPage("Sign up");
         clearCheckoutParams();
@@ -319,6 +329,10 @@ export default function App() {
       );
       return;
     }
+    void api("/orders/order-again", {
+      orderId: order.id,
+      key: requestKey(),
+    }).catch(() => {});
     setStore(order.storeId);
     setCart(lines);
     nav("View cart");
@@ -424,13 +438,41 @@ export default function App() {
             {data.user ? "Log out" : "Sign in"}
           </Copy>
         </Pressable>
+        {!data.user && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => nav("Register my business")}
+            style={{
+              padding: 12,
+              minHeight: 44,
+              borderRadius: 8,
+              backgroundColor:
+                page === "Register my business" ? "#2c2c2c" : "transparent",
+            }}
+          >
+            <Copy style={{ color: "#f5f5f5", textAlign: "right" }}>
+              Register my business
+            </Copy>
+          </Pressable>
+        )}
       </View>
     );
   }
   let content: React.ReactNode;
   switch (page) {
+    case "Register my business":
+      content = <BusinessRegistration />;
+      break;
+    case "Verify business email":
+      content = (
+        <BusinessVerification key={businessToken} token={businessToken} />
+      );
+      break;
     case "FAQ":
       content = <FAQ />;
+      break;
+    case "How to use":
+      content = <HowToUse />;
       break;
     case "Orders":
     case "Order history":
@@ -912,7 +954,7 @@ function Orders({
             >
               <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
                 <Copy style={{ textAlign: "center", fontWeight: "700" }}>
-                  Voucher order #{row.purchase.orderNumber ?? "—"}
+                  Voucher order
                 </Copy>
                 <Copy style={{ textAlign: "center" }}>
                   {row.purchase.quantity} x vouchers worth{" "}
@@ -992,9 +1034,11 @@ function Orders({
                         .map((n, j) => (j === 0 ? n : n[0] + "."))
                         .join(" ")}
                 </Copy>
-                <Small style={{ textAlign: "center" }}>
-                  Order #{o.orderNumber ?? "—"}
-                </Small>
+                {!owner && (
+                  <Small style={{ textAlign: "center" }}>
+                    Order #{o.orderNumber ?? "—"}
+                  </Small>
+                )}
                 {!owner && (
                   <Small style={{ textAlign: "center" }}>
                     {new Date(o.createdAt).toLocaleString("en-AU", {

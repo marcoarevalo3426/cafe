@@ -1,4 +1,9 @@
 import {
+  cafeTimeZone,
+  cachedCafeTimeZone,
+  cafeTimeZoneKey,
+} from "./cafe-timezone";
+import {
   randomBytes,
   randomInt,
   randomUUID,
@@ -8,8 +13,21 @@ import {
 import type { Storage, Otp, Session } from "./storage";
 import { verificationEmail } from "./verification-email";
 import { welcomeEmail } from "./welcome-email";
+import { accountAccessEmail, accountLinks } from "./account-access-email";
 import { buildOrderReport } from "./order-reports";
-import { reportDateRange } from "../src/order-reports";
+import { buildOrderTrends } from "./order-trends";
+import {
+  buildCustomerActivity,
+  type CustomerActivityEvent,
+} from "./customer-activity";
+import { activityDates, type ActivityPeriod } from "../src/customer-activity";
+import { calendarDateRange, reportDateRange } from "../src/order-reports";
+import {
+  ADMIN_LOG_LIMIT,
+  type AdminFeedbackReport,
+  type AdminLogReport,
+  type ErrorLog,
+} from "../src/admin-reports";
 import { nextOrderNumber } from "./order-numbers";
 import {
   purchaseReceipt,
@@ -27,6 +45,7 @@ import {
 import {
   passwordRecord,
   passwordMatches,
+  temporaryPassword,
   type PasswordRecord,
 } from "./passwords";
 import {
@@ -333,20 +352,232 @@ export class Domain {
   }
   async signInWithEmail(raw: unknown, password?: unknown) {
     const address = email(raw);
-    const stored = (await this.db.list<User>("users")).find(
-      (u) => u.email === address,
-    );
-    const credentials =
-      stored && (await this.db.get<PasswordRecord>("passwords", stored.id));
-    if (credentials)
+    return this.db.atomic(async () => {
+      const stored = (await this.db.list<User>("users")).find(
+        (u) => u.email === address,
+      );
+      const credentials =
+        stored && (await this.db.get<PasswordRecord>("passwords", stored.id));
       assert(
-        await passwordMatches(credentials, password),
-        "Incorrect email or password.",
+        credentials && (await passwordMatches(credentials, password)),
+        "Incorrect email or password. If you have not set a password, ask Admin to reset it.",
         403,
       );
-    return this.signIn(address);
+      return this.createSession(stored!);
+    });
   }
 
+  private async revokeSessions(userId: string) {
+    for (const session of await this.db.list<Session>("sessions"))
+      if (!session.guest && session.userId === userId)
+        await this.db.delete("sessions", session.id);
+  }
+  private async invalidateAccessEmails(address: string) {
+    for (const job of await this.db.list<Job>("jobs"))
+      if (
+        job.type === "email" &&
+        job.to === address &&
+        !job.sentAt &&
+        job.data?.sensitive === "true"
+      )
+        await this.db.put("jobs", {
+          ...job,
+          sentAt: Date.now(),
+          message: "Superseded account-access email. Content removed.",
+          html: undefined,
+          attachments: undefined,
+        });
+  }
+  private async verificationEmailForBusiness(
+    user: User,
+    password: string,
+    appUrl: string,
+  ) {
+    const token = randomBytes(32).toString("hex");
+    for (const record of await this.db.list<any>("businessVerifications"))
+      if (record.userId === user.id)
+        await this.db.delete("businessVerifications", record.id);
+    await this.db.put("businessVerifications", {
+      id: digest(token),
+      userId: user.id,
+      email: user.email,
+      createdAt: Date.now(),
+      expires: Date.now() + 86400000,
+    });
+    const verificationUrl = accountLinks(appUrl, token);
+    const store = user.storeId
+      ? await this.db.get<Store>("stores", user.storeId)
+      : undefined;
+    const mail = accountAccessEmail({
+      name: user.name,
+      email: user.email,
+      password,
+      appUrl,
+      verificationUrl,
+      shopName: store?.name,
+    });
+    await this.queue(
+      "email",
+      user.email,
+      mail.subject,
+      mail.message,
+      { kind: "business-registration", sensitive: "true" },
+      mail.html,
+    );
+    return { verificationUrl, temporaryPassword: password };
+  }
+  async registerBusiness(body: any, appUrl: string) {
+    const address = email(body?.email);
+    const shopName = text(body?.shopName, 120),
+      addressText = text(body?.address, 500),
+      ownerName = text(body?.ownerName, 120);
+    const password = temporaryPassword();
+    const credentials = {
+      ...(await passwordRecord(id(), password)),
+      temporary: true,
+    };
+    return this.db.atomic(async () => {
+      assert(
+        !(await this.db.list<User>("users")).some(
+          (user) => user.email === address,
+        ),
+        "An account already uses this email. Sign in or contact Admin to register your business.",
+        409,
+      );
+      assert(
+        !isAdminEmail(address),
+        "Sign in to the existing staff account instead.",
+        409,
+      );
+      const storeId = id();
+      const user: User = {
+        id: credentials.id,
+        email: address,
+        name: ownerName,
+        phone: "",
+        role: "owner",
+        storeId,
+        emailVerificationRequired: true,
+        orderNotifications: true,
+        announcements: true,
+      };
+      const store: Store = {
+        id: storeId,
+        ownerId: user.id,
+        name: shopName,
+        address: addressText,
+        phone: "",
+        currency: "AUD",
+        logo: "",
+        tier: "free",
+        subscription: "Free",
+        onlinePaymentsEnabled: false,
+        registrationPending: true,
+      };
+      await this.db.put("users", user);
+      await this.db.put("stores", store);
+      await this.db.put("passwords", credentials);
+      return {
+        email: address,
+        ...(await this.verificationEmailForBusiness(user, password, appUrl)),
+      };
+    });
+  }
+  async verifyBusinessEmail(raw: unknown) {
+    assert(
+      typeof raw === "string" && /^[a-f0-9]{64}$/.test(raw),
+      "This verification link is invalid or has expired.",
+      400,
+    );
+    return this.db.atomic(async () => {
+      const token = await this.db.get<any>(
+        "businessVerifications",
+        digest(raw),
+      );
+      const user = token && (await this.db.get<User>("users", token.userId));
+      assert(
+        token &&
+          token.expires > Date.now() &&
+          user &&
+          !user.disabled &&
+          user.email === token.email &&
+          user.emailVerificationRequired,
+        "This verification link is invalid, expired or has already been used.",
+        400,
+      );
+      await this.db.put("users", {
+        ...user,
+        emailVerificationRequired: false,
+        emailVerifiedAt: Date.now(),
+      });
+      const store =
+        user.storeId && (await this.db.get<Store>("stores", user.storeId));
+      if (store && store.ownerId === user.id)
+        await this.db.put("stores", { ...store, registrationPending: false });
+      await this.db.delete("businessVerifications", token.id);
+      return { email: user.email };
+    });
+  }
+  async changePassword(user: User, body: any) {
+    this.require(user, ["owner", "customer", "admin"]);
+    assert(
+      body?.password === body?.confirmPassword,
+      "The new passwords do not match.",
+    );
+    const next = await passwordRecord(user.id, body.password);
+    return this.db.atomic(async () => {
+      const current = await this.db.get<PasswordRecord>("passwords", user.id);
+      assert(
+        current && (await passwordMatches(current, body.currentPassword)),
+        "Your current password is incorrect.",
+        403,
+      );
+      const account = await this.db.get<User>("users", user.id);
+      assert(account && !account.disabled, "Account unavailable.", 403);
+      await this.db.put("passwords", next);
+      await this.revokeSessions(user.id);
+      await this.invalidateAccessEmails(account.email);
+      return this.createSession(account);
+    });
+  }
+  async adminResetPassword(admin: User, userId: string, appUrl: string) {
+    this.require(admin, ["admin"]);
+    const password = temporaryPassword();
+    const next = {
+      ...(await passwordRecord(userId, password)),
+      temporary: true,
+    };
+    return this.db.atomic(async () => {
+      const user = await this.db.get<User>("users", userId);
+      assert(user, "Account not found.", 404);
+      await this.db.put("passwords", next);
+      await this.revokeSessions(userId);
+      await this.invalidateAccessEmails(user.email);
+      if (user.emailVerificationRequired)
+        await this.verificationEmailForBusiness(user, password, appUrl);
+      else {
+        const mail = accountAccessEmail({
+          name: user.name,
+          email: user.email,
+          password,
+          appUrl,
+          reset: true,
+        });
+        await this.queue(
+          "email",
+          user.email,
+          mail.subject,
+          mail.message,
+          { kind: "password-reset", sensitive: "true" },
+          mail.html,
+        );
+      }
+      await this.log(
+        `Account password reset by ${admin.id} for account ${userId}.`,
+      );
+      return { ok: true };
+    });
+  }
   async passwordRequired(raw: unknown) {
     const address = email(raw);
     const user = (await this.db.list<User>("users")).find(
@@ -425,6 +656,26 @@ export class Domain {
         role: "customer",
       });
       await this.db.put("passwords", credentials);
+      const purchasedCafes = new Set(
+        (await this.db.list<Checkout>("checkouts"))
+          .filter(
+            (checkout) =>
+              checkout.userId === guest.id &&
+              (checkout.status === "fulfilled" ||
+                (checkout.type === "vouchers" &&
+                  checkout.status === "pending" &&
+                  checkout.payload.cashPending === true)),
+          )
+          .map((checkout) => checkout.storeId),
+      );
+      for (const storeId of purchasedCafes)
+        await this.db.put<CustomerActivityEvent>("customerActivity", {
+          id: id(),
+          storeId,
+          userId: user.id,
+          type: "guest-conversion",
+          createdAt: Date.now(),
+        });
       for (const kind of ["orders", "checkouts"]) {
         for (const row of await this.db.list<any>(kind))
           if (row.userId === guest.id)
@@ -535,6 +786,11 @@ export class Domain {
     testEmailSignIn = false,
   ) {
     assert(!user.disabled, "This account has been disabled.", 403);
+    assert(
+      !user.emailVerificationRequired,
+      "Verify your email address using the link sent to your email before signing in.",
+      403,
+    );
     const token = (testing ? "testing_" : "") + randomBytes(32).toString("hex");
     await this.db.put("sessions", {
       id: digest(token),
@@ -629,7 +885,7 @@ export class Domain {
             session.userId,
           )
         : null;
-    if (!user || user.disabled) return null;
+    if (!user || user.disabled || user.emailVerificationRequired) return null;
     if (user.guest) return user;
     if (session?.testEmailSignIn && !emailVerificationExempt(user.email))
       return null;
@@ -750,12 +1006,19 @@ export class Domain {
         const store = await this.db.get<Store>("stores", o.storeId);
         const cutoff = new Date(now);
         cutoff.setUTCMonth(
-          cutoff.getUTCMonth() - (store?.tier === "paid" ? 24 : 6),
+          cutoff.getUTCMonth() - (store?.tier === "paid" ? 24 : 12),
         );
         if (o.createdAt < cutoff.getTime())
           await this.db.delete("orders", o.id);
       }
-      for (const kind of ["sessions", "otp"])
+      const activityCutoff = new Date(now);
+      activityCutoff.setUTCFullYear(activityCutoff.getUTCFullYear() - 1);
+      for (const event of await this.db.list<CustomerActivityEvent>(
+        "customerActivity",
+      ))
+        if (event.createdAt < activityCutoff.getTime())
+          await this.db.delete("customerActivity", event.id);
+      for (const kind of ["sessions", "otp", "businessVerifications"])
         for (const row of await this.db.list<Session>(kind))
           if (row.expires < now) await this.db.delete(kind, row.id);
       for (const form of await this.db.list<{ id: string; expires: number }>(
@@ -1706,6 +1969,7 @@ export class Domain {
         "paymentForms",
         "paymentAttempts",
         "coffeeLoyalty",
+        "customerActivity",
       ])
         for (const row of await this.db.list<{ id: string; storeId?: string }>(
           kind,
@@ -1846,19 +2110,179 @@ export class Domain {
     }
     return await this.db.put("users", profile);
   }
+  async ownerReportTimeZone(user: User) {
+    this.require(user, ["owner"]);
+    const store = await this.ownedStore(user);
+    return { storeId: store.id, timeZone: await cafeTimeZone(this.db, store) };
+  }
   async ownerOrderReport(user: User, body: any) {
     this.require(user, ["owner"]);
     return this.db.atomic(async () => {
       const store = await this.ownedStore(user);
-      const startDate = text(body.startDate, 10),
-        endDate = text(body.endDate, 10);
+      const timeZone = await cafeTimeZone(this.db, store);
+      const startDate = text(body?.startDate, 10),
+        endDate = text(body?.endDate, 10);
       try {
-        reportDateRange(startDate, endDate);
+        reportDateRange(startDate, endDate, timeZone);
       } catch (error) {
         throw new AppError((error as Error).message, 400);
       }
-      return buildOrderReport(this.db, store, startDate, endDate);
+      return buildOrderReport(this.db, store, startDate, endDate, timeZone);
     });
+  }
+  async trackOrderAgain(user: User, body: any) {
+    this.require(user, ["customer"]);
+    return this.db.atomic(async () => {
+      const order = await this.db.get<Order>("orders", text(body?.orderId));
+      assert(order && order.userId === user.id, "Order not found.", 404);
+      const key = text(body?.key, 100);
+      assert(key, "A request key is required.");
+      const eventId = `order-again:${user.id}:${key}`;
+      const existing = await this.db.get<CustomerActivityEvent>(
+        "customerActivity",
+        eventId,
+      );
+      if (!existing)
+        await this.db.put<CustomerActivityEvent>("customerActivity", {
+          id: eventId,
+          storeId: order.storeId,
+          userId: user.id,
+          type: "order-again",
+          createdAt: Date.now(),
+        });
+      return { ok: true };
+    });
+  }
+  async ownerCustomerActivity(user: User, body: any) {
+    this.require(user, ["owner"]);
+    assert(
+      ["month", "3months", "6months", "ytd"].includes(body?.period),
+      "Choose a valid activity period.",
+    );
+    return this.db.atomic(async () => {
+      const store = await this.ownedStore(user);
+      const timeZone = await cafeTimeZone(this.db, store);
+      const dates = activityDates(
+        body.period as ActivityPeriod,
+        Date.now(),
+        timeZone,
+      );
+      return buildCustomerActivity(
+        this.db,
+        store,
+        dates.startDate,
+        dates.endDate,
+        timeZone,
+      );
+    });
+  }
+  async ownerOrderTrends(user: User, body: any) {
+    this.require(user, ["owner"]);
+    return this.db.atomic(async () => {
+      const store = await this.ownedStore(user);
+      const timeZone = await cafeTimeZone(this.db, store);
+      const startDate = text(body?.startDate, 10),
+        endDate = text(body?.endDate, 10);
+      try {
+        reportDateRange(startDate, endDate, timeZone);
+      } catch (error) {
+        throw new AppError((error as Error).message, 400);
+      }
+      return buildOrderTrends(this.db, store, startDate, endDate, timeZone);
+    });
+  }
+  private adminReportRange(user: User, body: any) {
+    this.require(user, ["admin"]);
+    try {
+      const range = calendarDateRange(body?.startDate, body?.endDate);
+      return {
+        ...range,
+        startDate: body.startDate as string,
+        endDate: body.endDate as string,
+      };
+    } catch (error) {
+      throw new AppError((error as Error).message, 400);
+    }
+  }
+  async adminFeedbackReport(
+    user: User,
+    body: any,
+  ): Promise<AdminFeedbackReport> {
+    const { startDate, endDate, start, endExclusive } = this.adminReportRange(
+      user,
+      body,
+    );
+    assert(
+      body.storeIds === undefined ||
+        (Array.isArray(body.storeIds) &&
+          body.storeIds.length > 0 &&
+          body.storeIds.every(
+            (id: unknown) => typeof id === "string" && id.trim().length > 0,
+          )),
+      "Choose at least one cafe or select all cafes.",
+    );
+    return this.db.atomic(async () => {
+      const feedback = await this.feedbackInbox(user);
+      if (body.storeIds) {
+        const known = new Set([
+          ...(await this.db.list<Store>("stores")).map((store) => store.id),
+          ...feedback.map((item) => item.storeId).filter(Boolean),
+        ]);
+        assert(
+          body.storeIds.every((id: string) => known.has(id)),
+          "Choose cafes from the list.",
+        );
+      }
+      const selected = body.storeIds ? new Set<string>(body.storeIds) : null;
+      return {
+        startDate,
+        endDate,
+        rows: feedback
+          .filter(
+            (row) =>
+              row.createdAt >= start &&
+              row.createdAt < endExclusive &&
+              (!selected || (row.storeId && selected.has(row.storeId))),
+          )
+          .map(
+            ({
+              id,
+              storeId,
+              storeName,
+              senderRole,
+              email,
+              rating,
+              subject,
+              message,
+              createdAt,
+            }) => ({
+              id,
+              storeId,
+              storeName,
+              senderRole,
+              email,
+              rating,
+              subject,
+              message,
+              createdAt,
+            }),
+          ),
+      };
+    });
+  }
+  async adminErrorLogReport(user: User, body: any): Promise<AdminLogReport> {
+    const { startDate, endDate, start, endExclusive } = this.adminReportRange(
+      user,
+      body,
+    );
+    return this.db.atomic(async () => ({
+      startDate,
+      endDate,
+      rows: (await this.db.list<ErrorLog>("logs"))
+        .filter((row) => row.createdAt >= start && row.createdAt < endExclusive)
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map(({ id, message, createdAt }) => ({ id, message, createdAt })),
+    }));
   }
   async sendFeedback(user: User, body: any) {
     this.require(user, ["customer", "owner"]);
@@ -1929,11 +2353,19 @@ export class Domain {
   async bootstrap(
     user: User | null,
   ): Promise<Omit<Bootstrap, "paymentsEnabled" | "cards">> {
-    const allStores = await this.db.list<Store>("stores");
-    const stores = allStores.map(({ ownerId, ...s }) => ({
-      ...s,
-      ownerId: "",
-    }));
+    const allStores = (await this.db.list<Store>("stores")).filter(
+      (store) => !store.registrationPending || user?.role === "admin",
+    );
+    const stores = await Promise.all(
+      allStores.map(async ({ ownerId, ...s }) => ({
+        ...s,
+        ownerId: "",
+        reportTimeZone:
+          user?.role === "owner" && user.storeId === s.id
+            ? await cachedCafeTimeZone(this.db, { ...s, ownerId })
+            : undefined,
+      })),
+    );
     if (!user)
       return {
         user: null,
@@ -2017,7 +2449,7 @@ export class Domain {
             })),
             logs: (await this.db.list<any>("logs"))
               .sort((a, b) => b.createdAt - a.createdAt)
-              .slice(0, 100),
+              .slice(0, ADMIN_LOG_LIMIT),
             settings,
             builds: await this.db.list("builds"),
           }
@@ -2048,6 +2480,11 @@ export class Domain {
         tier: "free",
         subscription: "Free",
       } as Store);
+      await this.db.put("cafeTimeZones", {
+        id: cafeTimeZoneKey("123 Bourke Street, Melbourne VIC 3000"),
+        timeZone: "Australia/Melbourne",
+        expires: Date.now() + 30 * 86400000,
+      });
       await this.addTemplate(owner, "Coffee");
       await this.addTemplate(owner, "Food");
       await this.db.put<User>("users", {

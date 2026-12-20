@@ -1,3 +1,4 @@
+import { setPasswordFixture, TEST_PASSWORD } from "./support/auth";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import serverlessExpress from "@codegenie/serverless-express";
@@ -13,7 +14,11 @@ test("API Gateway events preserve JSON bodies, base64 bodies and session cookies
   });
   let cookies: string[] = [];
   const post = async (path: string, body: unknown, base64 = false) => {
-    const payload = JSON.stringify(body);
+    const payload = JSON.stringify(
+      path.endsWith("/auth/request")
+        ? { ...(body as any), password: TEST_PASSWORD }
+        : body,
+    );
     const response = (await http(
       {
         version: "2.0",
@@ -58,6 +63,7 @@ test("API Gateway events preserve JSON bodies, base64 bodies and session cookies
       invalid.body.error,
       "Invalid email address. Please try again.",
     );
+    await setPasswordFixture(db, "lambda@cafe.test");
     const signedIn = await post(
       "/api/auth/request",
       { email: "lambda@cafe.test" },
@@ -118,7 +124,11 @@ test("API account selection trusts the signed-in session and restricts Admin to 
       "ordinary@example.com",
     ]) {
       cookies = [];
-      const login = await request("/auth/request", { email });
+      await setPasswordFixture(db, email);
+      const login = await request("/auth/request", {
+        email,
+        password: TEST_PASSWORD,
+      });
       assert.equal(login.status, 200);
       assert.equal(
         login.body.user.role,

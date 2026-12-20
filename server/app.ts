@@ -223,17 +223,47 @@ export function createApp(
     respondSession(req, res, result);
   });
   app.post("/api/auth/request", loginLimit, async (req, res) => {
-    if (
-      req.body.password === undefined &&
-      (await d.passwordRequired(req.body.email))
-    )
-      return res.json({ passwordRequired: true });
     respondSession(
       req,
       res,
       await d.signInWithEmail(req.body.email, req.body.password),
     );
   });
+  app.post("/api/business/register", loginLimit, async (req, res) => {
+    const result = await d.registerBusiness(req.body, origin + prefix);
+    res.json({
+      ok: true,
+      email: result.email,
+      ...(testingAvailable(req)
+        ? {
+            developmentEmail: {
+              verificationUrl: result.verificationUrl,
+              temporaryPassword: result.temporaryPassword,
+            },
+          }
+        : {}),
+    });
+  });
+  app.post("/api/business/verify", loginLimit, async (req, res) => {
+    res.json(await d.verifyBusinessEmail(req.body?.token));
+  });
+  app.post("/api/account/password", auth, loginLimit, async (req, res) => {
+    respondSession(req, res, await d.changePassword(res.locals.user, req.body));
+  });
+  app.post(
+    "/api/admin/accounts/reset-password",
+    auth,
+    loginLimit,
+    async (req, res) => {
+      res.json(
+        await d.adminResetPassword(
+          res.locals.user,
+          text(req.body?.id),
+          origin + prefix,
+        ),
+      );
+    },
+  );
   app.post("/api/guest/start", loginLimit, async (req, res) => {
     assert(!res.locals.user, "You are already signed in.", 409);
     if (res.locals.guest?.email === email(req.body.email))
@@ -262,8 +292,7 @@ export function createApp(
     },
   );
   app.post("/api/auth/verify", loginLimit, async (req, res) => {
-    const result = await d.verify(req.body.email, req.body.code);
-    respondSession(req, res, result);
+    throw new AppError("Sign in with your email address and password.", 410);
   });
   app.post("/api/auth/logout", auth, async (_req, res) => {
     await d.logout(res.locals.user);
@@ -473,6 +502,24 @@ export function createApp(
   });
   app.post("/api/reports/orders", auth, async (req, res) => {
     res.json(await d.ownerOrderReport(res.locals.user, req.body));
+  });
+  app.post("/api/reports/time-zone", auth, async (_req, res) => {
+    res.json(await d.ownerReportTimeZone(res.locals.user));
+  });
+  app.post("/api/reports/customer-activity", auth, async (req, res) => {
+    res.json(await d.ownerCustomerActivity(res.locals.user, req.body));
+  });
+  app.post("/api/orders/order-again", auth, async (req, res) => {
+    res.json(await d.trackOrderAgain(res.locals.user, req.body));
+  });
+  app.post("/api/reports/order-trends", auth, async (req, res) => {
+    res.json(await d.ownerOrderTrends(res.locals.user, req.body));
+  });
+  app.post("/api/admin/reports/feedback", auth, async (req, res) => {
+    res.json(await d.adminFeedbackReport(res.locals.user, req.body));
+  });
+  app.post("/api/admin/reports/error-logs", auth, async (req, res) => {
+    res.json(await d.adminErrorLogReport(res.locals.user, req.body));
   });
   app.post("/api/feedback", auth, async (req, res) => {
     await d.sendFeedback(res.locals.user, req.body);
@@ -1105,6 +1152,7 @@ export function createApp(
             "paymentForms",
             "paymentAttempts",
             "coffeeLoyalty",
+            "customerActivity",
           ])
             for (const row of await d.db.list<any>(kind))
               if (storeIds.includes(row.storeId) || row.userId === target.id)
@@ -1233,7 +1281,9 @@ export function createApp(
           ? err.status
           : err?.type === "entity.too.large"
             ? 413
-            : 500,
+            : err?.type === "entity.parse.failed"
+              ? 400
+              : 500,
       )
       .json({
         error:

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { passwordLoginFixture } from "./support/auth";
 import assert from "node:assert/strict";
 import { Database } from "./support/database";
 import { Domain, type Checkout } from "../server/domain";
@@ -127,7 +128,7 @@ test("guest checkout uses only the entered code, preserves ownership, isolates a
     (
       await post(
         "/guest/register",
-        { password: "correct horse battery" },
+        { password: "Correct1!horse battery" },
         session.token,
       )
     ).status,
@@ -148,7 +149,7 @@ test("only a completed guest order can become a password-protected customer acco
     (
       await post(
         "/guest/register",
-        { password: "long enough password" },
+        { password: "Long1! enough password" },
         session.token,
       )
     ).status,
@@ -162,7 +163,7 @@ test("only a completed guest order can become a password-protected customer acco
   );
   const registered = await post(
     "/guest/register",
-    { password: "long enough password" },
+    { password: "Long1! enough password" },
     session.token,
   );
   assert.equal(registered.status, 200);
@@ -183,7 +184,7 @@ test("only a completed guest order can become a password-protected customer acco
     account.user.id,
   ))!;
   assert.ok(credential.hash);
-  assert.ok(!JSON.stringify(credential).includes("long enough password"));
+  assert.ok(!JSON.stringify(credential).includes("Long1! enough password"));
   const state = await (
     await fetch(base + "/bootstrap", {
       headers: { Authorization: `Bearer ${account.token}` },
@@ -194,7 +195,7 @@ test("only a completed guest order can become a password-protected customer acco
   const prompt = await (
     await post("/auth/request", { email: "NEW-GUEST@example.com" })
   ).json();
-  assert.equal(prompt.passwordRequired, true);
+  assert.match(prompt.error, /Incorrect email or password/);
   assert.equal(prompt.user, undefined);
   assert.equal(
     (
@@ -208,7 +209,7 @@ test("only a completed guest order can become a password-protected customer acco
   const login = await (
     await post("/auth/request", {
       email: "new-guest@example.com",
-      password: "long enough password",
+      password: "Long1! enough password",
     })
   ).json();
   assert.equal(login.user.id, account.user.id);
@@ -217,7 +218,7 @@ test("only a completed guest order can become a password-protected customer acco
     headers: { Authorization: `Bearer ${other.token}` },
   });
   assert.equal(blocked.status, 404);
-  const admin = await d.signInWithEmail("marevalo@nepgroup.com");
+  const admin = await passwordLoginFixture(d, "marevalo@nepgroup.com");
   assert.equal(
     (
       await post(
@@ -282,7 +283,7 @@ test("guests buy cash vouchers without an account and may register only after or
   );
   const registered = await post(
     "/guest/register",
-    { password: "cash vouchers password" },
+    { password: "Cash1! vouchers password" },
     guest.token,
   );
   assert.equal(registered.status, 200);

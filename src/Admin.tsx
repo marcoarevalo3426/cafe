@@ -20,7 +20,7 @@ import { money, type User, type Store } from "./types";
 import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
 import AppLogo from "./AppLogo";
-import FeedbackInbox from "./FeedbackInbox";
+import { AdminFeedback, AdminErrorLogs } from "./AdminReports";
 import {
   isAdminAccount,
   canChangeProtectedAccountType,
@@ -37,6 +37,7 @@ export default function Admin() {
     [defaultLogo, setDefaultLogo] = useState(data.appLogo ?? ""),
     [editor, setEditor] = useState<Partial<User> | null>(null),
     [deleteUser, setDeleteUser] = useState<User | null>(null),
+    [resetUser, setResetUser] = useState<User | null>(null),
     [deleteCafe, setDeleteCafe] = useState<Store | null>(null),
     [cafeEditor, setCafeEditor] = useState<Store | null>(null),
     [integrationCafe, setIntegrationCafe] = useState<Store | null>(null),
@@ -429,7 +430,7 @@ export default function Admin() {
           </Btn>
         </>
       ) : tab === "Feedback" ? (
-        <FeedbackInbox />
+        <AdminFeedback />
       ) : tab === "Announcements" ? (
         <>
           <Field
@@ -477,23 +478,7 @@ export default function Admin() {
           ))}
         </>
       ) : (
-        <>
-          {!data.logs?.length && <Empty>No errors recorded.</Empty>}
-          {data.logs?.map((l) => (
-            <Box
-              key={l.id}
-              style={{
-                gap: 8,
-                paddingVertical: 12,
-                borderBottomWidth: 1,
-                borderColor: "#d9d9d9",
-              }}
-            >
-              <Small>{new Date(l.createdAt).toLocaleString()}</Small>
-              <Copy>{l.message}</Copy>
-            </Box>
-          ))}
-        </>
+        <AdminErrorLogs />
       )}
       {cafeEditor && (
         <CafeSettings
@@ -538,7 +523,7 @@ export default function Admin() {
         </Row>
       </Dialog>
       <Dialog
-        visible={!!editor && !deleteUser}
+        visible={!!editor && !deleteUser && !resetUser}
         title={editor?.id ? "Account details" : "Add account"}
         onClose={() => setEditor(null)}
       >
@@ -671,6 +656,17 @@ export default function Admin() {
             Save
           </Btn>
           {editingAccount && (
+            <Btn outline onPress={() => setResetUser(editingAccount)}>
+              Reset password
+            </Btn>
+          )}
+          {editingAccount?.emailVerificationRequired && (
+            <Small>
+              Email verification is pending. Resetting this password also sends
+              a new verification link.
+            </Small>
+          )}
+          {editingAccount && (
             <Btn
               outline
               disabled={
@@ -684,6 +680,31 @@ export default function Admin() {
             </Btn>
           )}
         </ScrollView>
+      </Dialog>
+      <Dialog
+        visible={!!resetUser}
+        title="Reset account password?"
+        onClose={() => setResetUser(null)}
+      >
+        <Copy>
+          Send a new temporary password to {resetUser?.email}? The current
+          password and existing sign-in sessions will stop working.
+        </Copy>
+        <Btn
+          onPress={() =>
+            void run(async () => {
+              if (!resetUser) return;
+              await api("/admin/accounts/reset-password", { id: resetUser.id });
+              setResetUser(null);
+              await refresh();
+            }, "A new temporary password has been emailed to the account.")
+          }
+        >
+          Reset and email password
+        </Btn>
+        <Btn outline onPress={() => setResetUser(null)}>
+          Cancel
+        </Btn>
       </Dialog>
       <Dialog
         visible={!!deleteUser}

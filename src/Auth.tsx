@@ -8,32 +8,28 @@ import { APP_LOADING_TEXT } from "./brand";
 export default function Auth() {
   const { data, refresh, nav, run, setStoreId, logout } = useApp();
   const [stage, setStage] = useState<"email" | "role">(
-    data.user ? "role" : "email",
+    data.user && !data.user.role ? "role" : "email",
   );
   const [email, setEmail] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [password, setPassword] = useState(""),
-    [passwordRequired, setPasswordRequired] = useState(false);
+    [password, setPassword] = useState("");
   useEffect(() => {
-    setStage(data.user ? "role" : "email");
-  }, [data.user?.id]);
+    setStage(data.user && !data.user.role ? "role" : "email");
+  }, [data.user?.id, data.user?.role]);
   async function send() {
     setError("");
     if (!emailValid(email.trim())) {
       setError("Invalid email address. Please try again.");
       return;
     }
+    if (!password) return setError("Enter your password.");
     setBusy(true);
     try {
       const r = await api("/auth/request", {
         email,
-        ...(passwordRequired ? { password } : {}),
+        password,
       });
-      if (r.passwordRequired) {
-        setPasswordRequired(true);
-        return;
-      }
       await completeSignIn(r);
     } catch (e) {
       setError((e as Error).message);
@@ -93,7 +89,6 @@ export default function Auth() {
               onChange={(value) => {
                 setEmail(value);
                 setPassword("");
-                setPasswordRequired(false);
               }}
               placeholder="you@example.com"
               autoCapitalize="none"
@@ -101,16 +96,14 @@ export default function Auth() {
               autoComplete="email"
               onSubmitEditing={() => void send()}
             />
-            {passwordRequired && (
-              <Field
-                label="Password"
-                value={password}
-                onChange={setPassword}
-                secureTextEntry
-                autoComplete="current-password"
-                onSubmitEditing={() => void send()}
-              />
-            )}
+            <Field
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              secureTextEntry
+              autoComplete="current-password"
+              onSubmitEditing={() => void send()}
+            />
             <Btn disabled={busy} onPress={() => void send()}>
               {busy ? APP_LOADING_TEXT : "Sign in"}
             </Btn>

@@ -1,3 +1,4 @@
+import { reportTimeZoneLabel } from "./report-timezone";
 export const REPORT_TIME_ZONE = "Australia/Melbourne";
 const DAY = 86400000;
 export interface OrderReportRow {
@@ -26,6 +27,7 @@ export interface OwnerOrderReport {
   storeId: string;
   storeName: string;
   currency: string;
+  timeZone: string;
   startDate: string;
   endDate: string;
   rows: OrderReportRow[];
@@ -51,19 +53,14 @@ function parseDate(value: unknown): number {
   return time;
 }
 export function lastReportDate(startDate: string) {
-  const start = new Date(parseDate(startDate)),
-    next = new Date(start);
-  next.setUTCDate(1);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  const last = new Date(next);
-  last.setUTCMonth(last.getUTCMonth() + 1, 0);
-  next.setUTCDate(Math.min(start.getUTCDate(), last.getUTCDate()));
+  const next = new Date(parseDate(startDate));
+  next.setUTCFullYear(next.getUTCFullYear() + 1);
   return new Date(next.getTime() - DAY).toISOString().slice(0, 10);
 }
-function midnight(utc: number) {
+function midnight(utc: number, timeZone: string) {
   let result = utc;
   const formatter = new Intl.DateTimeFormat("en-AU", {
-    timeZone: REPORT_TIME_ZONE,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -90,19 +87,37 @@ function midnight(utc: number) {
   }
   return result;
 }
-export function reportDateRange(startDate: unknown, endDate: unknown) {
+export function calendarDateRange(
+  startDate: unknown,
+  endDate: unknown,
+  timeZone = REPORT_TIME_ZONE,
+) {
   const start = parseDate(startDate),
     end = parseDate(endDate);
   if (end < start)
     throw new Error("End date must be on or after the start date.");
-  if (end > parseDate(lastReportDate(startDate as string)))
-    throw new Error("Choose a date range of no more than 1 month.");
-  return { start: midnight(start), endExclusive: midnight(end + DAY) };
+  return {
+    start: midnight(start, timeZone),
+    endExclusive: midnight(end + DAY, timeZone),
+  };
 }
-export function defaultReportDates(now = Date.now()) {
+export function reportDateRange(
+  startDate: unknown,
+  endDate: unknown,
+  timeZone = REPORT_TIME_ZONE,
+) {
+  const range = calendarDateRange(startDate, endDate, timeZone);
+  if (parseDate(endDate) > parseDate(lastReportDate(startDate as string)))
+    throw new Error("Choose a date range of no more than 12 months.");
+  return range;
+}
+export function defaultReportDates(
+  now = Date.now(),
+  timeZone = REPORT_TIME_ZONE,
+) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-AU", {
-      timeZone: REPORT_TIME_ZONE,
+      timeZone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -115,9 +130,12 @@ export function defaultReportDates(now = Date.now()) {
     endDate: `${parts.year}-${parts.month}-${parts.day}`,
   };
 }
-export function reportDate(time: number) {
+export function reportDay(time: number, timeZone = REPORT_TIME_ZONE) {
+  return defaultReportDates(time, timeZone).endDate;
+}
+export function reportDate(time: number, timeZone = REPORT_TIME_ZONE) {
   return new Date(time).toLocaleString("en-AU", {
-    timeZone: REPORT_TIME_ZONE,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -134,7 +152,7 @@ export function orderReportCSV(report: OwnerOrderReport) {
     return '"' + text.replace(/"/g, '""') + '"';
   };
   const headings = [
-    "Order date (Melbourne time)",
+    `Order date (${reportTimeZoneLabel(report.timeZone)})`,
     "Order #",
     "Type",
     "Customer name",
@@ -150,7 +168,7 @@ export function orderReportCSV(report: OwnerOrderReport) {
     "Status",
   ];
   const rows = report.rows.map((row) => [
-    reportDate(row.placedAt),
+    reportDate(row.placedAt, report.timeZone),
     row.reference,
     row.type,
     row.customer,

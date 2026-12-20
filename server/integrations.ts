@@ -111,9 +111,18 @@ export async function processJobs(domain: Domain) {
       )
       .slice(0, 30)) {
       try {
+        const delivered =
+          job.data?.sensitive === "true"
+            ? {
+                ...job,
+                message: "Sensitive email content removed after delivery.",
+                html: undefined,
+                attachments: undefined,
+              }
+            : job;
         if (job.type === "email") {
           if (domain.demo) {
-            await domain.db.put("jobs", { ...job, sentAt: Date.now() });
+            await domain.db.put("jobs", { ...delivered, sentAt: Date.now() });
             continue;
           }
           await sendEmail(job);
@@ -161,7 +170,7 @@ export async function processJobs(domain: Domain) {
           }
         }
         await domain.db.put("jobs", {
-          ...job,
+          ...delivered,
           sentAt: Date.now(),
           error: undefined,
         });

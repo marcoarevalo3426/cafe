@@ -1,6 +1,7 @@
 import React from "react";
 import { Image, View, type ImageStyle } from "react-native";
 import { BANNER_HEIGHT } from "./cafe-banner";
+import { Copy, Small } from "./ui";
 
 export default function CafeBanner({
   uri,
@@ -22,19 +23,50 @@ export default function CafeBanner({
   );
 }
 
-export function CafeButtonBackground({ uri }: { uri?: string }) {
-  if (!uri) return null;
+export function CafeCardContent({
+  uri,
+  name,
+  distance,
+}: {
+  uri?: string;
+  name: string;
+  distance?: number;
+}) {
   return (
-    <View
-      pointerEvents="none"
-      style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}
-    >
-      <Image
-        source={{ uri }}
-        accessible={false}
-        resizeMode="cover"
-        style={{ width: "100%", height: "100%", opacity: 0.2 }}
+    <>
+      <CafeBanner
+        uri={uri}
+        label={`${name} cafe image`}
+        style={{ borderRadius: 0, opacity: 1 }}
       />
-    </View>
+      <View
+        style={{
+          minHeight: 85,
+          padding: 16,
+          gap: 4,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Copy
+          style={{
+            textAlign: "center",
+            fontWeight: "600",
+            fontSize: 20,
+            color: "#000",
+          }}
+        >
+          {name}
+        </Copy>
+        {distance !== undefined && (
+          <Small style={{ color: "#000" }}>
+            {distance < 1
+              ? `${Math.round(distance * 1000)} m`
+              : `${distance.toFixed(1)} km`}{" "}
+            away
+          </Small>
+        )}
+      </View>
+    </>
   );
 }

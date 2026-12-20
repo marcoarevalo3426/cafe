@@ -1,3 +1,4 @@
+import { setPasswordFixture, TEST_PASSWORD } from "./support/auth";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Database } from "./support/database";
@@ -8,6 +9,7 @@ test("HTTP authentication, session cookie, access control and logout work end to
   const db = new Database(":memory:");
   const d = new Domain(db, true);
   await d.seed();
+  await setPasswordFixture(db, "new-owner@cafe.test");
   const server = createApp(d).listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
   const port = (server.address() as any).port;
@@ -27,6 +29,7 @@ test("HTTP authentication, session cookie, access control and logout work end to
     assert.equal((await post("/auth/request", { email: "bad" })).status, 400);
     const response = await post("/auth/request", {
       email: "new-owner@cafe.test",
+      password: TEST_PASSWORD,
     });
     assert.equal(response.status, 200);
     const cookie = response.headers.get("set-cookie")!.split(";")[0];

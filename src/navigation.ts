@@ -11,6 +11,8 @@ export const homePage = (data: Pick<Bootstrap, "user">) =>
           : "My Cafe";
 export const publicPages = [
   "FAQ",
+  "Register my business",
+  "Verify business email",
   "Sign up",
   "My Cafe",
   "Cafe menu",
@@ -38,5 +40,6 @@ export function navigationItems(data: Pick<Bootstrap, "user" | "vouchers">) {
     ...(role === "admin"
       ? []
       : [role === "owner" ? "Feedback" : "Send feedback"]),
+    ...(role === "owner" ? ["How to use"] : []),
   ];
 }

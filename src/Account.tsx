@@ -35,12 +35,13 @@ import {
   checkUpdate,
   openLink,
 } from "./platform";
-import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
+import CafeBanner, { CafeCardContent } from "./CafeBanner";
 import { coffeeRewardTarget, MAX_COFFEE_REWARD_TARGET } from "./coffee-rewards";
 import { BANNER_HELP } from "./cafe-banner";
 import FeedbackInbox from "./FeedbackInbox";
 import { OrderReportSettings } from "./OrderReport";
 import OwnerCafeSettings, { OwnerCurrencySettings } from "./OwnerCafeSettings";
+import PasswordSettings from "./PasswordSettings";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
@@ -133,15 +134,14 @@ export function Profile() {
                         borderRadius: 10,
                         overflow: "hidden",
                         backgroundColor: "#d9d9d9",
-                        alignItems: "center",
+                        alignItems: "stretch",
                         justifyContent: "center",
-                        padding: 16,
                       }}
                     >
-                      <CafeButtonBackground uri={banner} />
-                      <Copy style={{ fontWeight: "600" }}>
-                        {storeName || "Your cafe"}
-                      </Copy>
+                      <CafeCardContent
+                        uri={banner}
+                        name={storeName || "Your cafe"}
+                      />
                     </View>
                   </>
                 )}
@@ -331,6 +331,7 @@ export function Profile() {
           </Btn>
         )}
       </Box>
+      <PasswordSettings />
     </Section>
   );
 }
@@ -456,7 +457,10 @@ export function Settings() {
             </Box>
           </Box>
           <Box style={{ display: activeTab === "Reports" ? "flex" : "none" }}>
-            <OrderReportSettings />
+            <OrderReportSettings
+              key={store.id + ":" + store.address}
+              active={activeTab === "Reports"}
+            />
           </Box>
           <Box style={{ display: activeTab === "Currency" ? "flex" : "none" }}>
             <OwnerCurrencySettings store={store} />

@@ -1,3 +1,4 @@
+import { setPasswordFixture, TEST_PASSWORD } from "./support/auth";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import serverlessExpress from "@codegenie/serverless-express";
@@ -47,7 +48,7 @@ test("legacy test sessions retain their original email-code exemption policy", (
 });
 
 for (const production of [false, true]) {
-  test(`email-only sign-in works with production=${production}, preserves accounts and enforces session and role restrictions`, async () => {
+  test(`password sign-in works with production=${production}, preserves accounts and enforces session and role restrictions`, async () => {
     const db = new Database();
     const d = new Domain(db, false);
     const http = serverlessExpress({
@@ -55,6 +56,8 @@ for (const production of [false, true]) {
     });
     let cookies: string[] = [];
     const request = async (path: string, body?: unknown, native = false) => {
+      if (path === "/auth/request" && body)
+        body = { ...(body as any), password: TEST_PASSWORD };
       const response = (await http(
         {
           version: "2.0",
@@ -99,6 +102,7 @@ for (const production of [false, true]) {
           cardPaymentsDisabled: true,
         };
         await db.put("users", user);
+        await setPasswordFixture(db, user.email);
         cookies = [];
         const login = await request("/auth/request", {
           email: ` ${role.toUpperCase()}@EXAMPLE.COM `,
@@ -115,6 +119,7 @@ for (const production of [false, true]) {
       }
       for (const email of [exemptEmail, "marevalo@nepgroup.com"]) {
         cookies = [];
+        await setPasswordFixture(db, email);
         const login = await request("/auth/request", { email });
         assert.equal(login.status, 200);
         assert.equal(login.body.user.role, "admin");
@@ -127,6 +132,7 @@ for (const production of [false, true]) {
         assert.equal((await request("/bootstrap")).body.user.role, "admin");
       }
       cookies = [];
+      await setPasswordFixture(db, "new@example.com");
       const signup = await request(
         "/auth/request",
         { email: "new@example.com", role: "admin" },

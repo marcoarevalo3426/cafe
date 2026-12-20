@@ -108,6 +108,9 @@ export async function exportCSV(data: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 500);
 }
 export const checkoutParams = () => ({
+  businessVerification: new URLSearchParams(location.hash.slice(1)).get(
+    "verify-business",
+  ),
   signIn: new URLSearchParams(location.search).get("signin") === "1",
   checkout: new URLSearchParams(location.search).get("checkout"),
   cancelled: new URLSearchParams(location.search).get("cancelled"),

@@ -1,3 +1,4 @@
+import { setPasswordFixture, TEST_PASSWORD } from "./support/auth";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Database } from "./support/database";
@@ -278,13 +279,17 @@ test("assignment HTTP endpoint requires an owner or admin session and refreshes 
     bootstrap.vouchers.find((v: Voucher) => v.id === voucher.id).email,
     "assigned@example.com",
   );
+  await setPasswordFixture(db, "assigned@example.com");
   const signIn = await fetch(base + "/auth/request", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Cafe-Client": "native",
     },
-    body: JSON.stringify({ email: "assigned@example.com" }),
+    body: JSON.stringify({
+      email: "assigned@example.com",
+      password: TEST_PASSWORD,
+    }),
   });
   assert.equal(signIn.status, 200);
   const account = await signIn.json();

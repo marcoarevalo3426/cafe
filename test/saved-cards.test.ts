@@ -753,7 +753,7 @@ test("guests buy vouchers by one-time Square card without creating an account, r
   assert.equal((await db.list("savedCards")).length, 0);
   const account = await post(
     "/guest/register",
-    { password: "voucher guest password" },
+    { password: "Voucher1! guest password" },
     guest.token,
   );
   assert.equal(account.status, 200);

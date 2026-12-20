@@ -77,7 +77,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
 
 test("password registration queues exactly one welcome email with no password, hash or session token", async (t) => {
   const { db, d, guest } = await fixture(t);
-  const password = "private-welcome-password";
+  const password = "Private1!welcome-password";
   const account = await d.registerGuest(
     guest.user,
     password,
@@ -125,7 +125,7 @@ test("failure to persist the welcome job rolls back account creation and keeps t
   await assert.rejects(
     d.registerGuest(
       guest.user,
-      "private-retry-password",
+      "Private1!retry-password",
       "https://cafe.example.com",
     ),
     /Outbox write failed/,
@@ -149,7 +149,7 @@ test("failure to persist the welcome job rolls back account creation and keeps t
   );
   await d.registerGuest(
     guest.user,
-    "private-retry-password",
+    "Private1!retry-password",
     "https://cafe.example.com",
   );
   assert.equal(

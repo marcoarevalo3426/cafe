@@ -151,6 +151,7 @@ let pending: {
   checkout: string | null;
   cancelled: string | null;
   signIn?: boolean;
+  businessVerification?: string | null;
 } = {
   checkout: null,
   cancelled: null,
@@ -159,6 +160,9 @@ Linking.addEventListener("url", (event) => {
   try {
     const url = new URL(event.url);
     pending = {
+      businessVerification: new URLSearchParams(url.hash.slice(1)).get(
+        "verify-business",
+      ),
       signIn: url.searchParams.get("signin") === "1",
       checkout: url.searchParams.get("checkout"),
       cancelled: url.searchParams.get("cancelled"),

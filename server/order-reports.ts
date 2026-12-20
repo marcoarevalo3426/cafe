@@ -1,3 +1,4 @@
+import { cafeTimeZone } from "./cafe-timezone";
 import type { Storage } from "./storage";
 import type { Store, Order, MenuItem, User } from "../src/types";
 import type { Checkout } from "./domain";
@@ -12,8 +13,10 @@ export async function buildOrderReport(
   store: Store,
   startDate: string,
   endDate: string,
+  resolvedTimeZone?: string,
 ): Promise<OwnerOrderReport> {
-  const range = reportDateRange(startDate, endDate);
+  const timeZone = resolvedTimeZone ?? (await cafeTimeZone(db, store));
+  const range = reportDateRange(startDate, endDate, timeZone);
   const within = (time: number) =>
     time >= range.start && time < range.endExclusive;
   const users = [
@@ -106,6 +109,7 @@ export async function buildOrderReport(
     storeId: store.id,
     storeName: store.name,
     currency: store.currency,
+    timeZone,
     startDate,
     endDate,
     rows,

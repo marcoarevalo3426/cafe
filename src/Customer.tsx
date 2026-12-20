@@ -27,7 +27,7 @@ import {
 import { VoucherCodeField } from "./VoucherCodeField";
 import { cleanOrderName, isOrderName } from "./order-name";
 import { MenuVariations } from "./MenuVariations";
-import CafeBanner, { CafeButtonBackground } from "./CafeBanner";
+import CafeBanner, { CafeCardContent } from "./CafeBanner";
 import { selectedVariations, hasRequiredVariation } from "./menu-selections";
 import {
   cardPaymentsAllowed,
@@ -118,7 +118,7 @@ export function MyCafe() {
       {!!locationStatus && (
         <Small accessibilityLiveRegion="polite">{locationStatus}</Small>
       )}
-      <Row style={{ flexWrap: "wrap", gap: 16 }}>
+      <Row style={{ flexWrap: "wrap", gap: 16, alignItems: "stretch" }}>
         {cafes.map(({ store: s, distance }) => (
           <Pressable
             accessibilityRole="button"
@@ -132,28 +132,14 @@ export function MyCafe() {
               minHeight: 85,
               flexBasis: 173,
               flexGrow: 1,
-              backgroundColor: "#d9d9d9",
+              backgroundColor: "rgba(217, 217, 217, 0.5)",
               borderRadius: 10,
               overflow: "hidden",
               justifyContent: "center",
-              alignItems: "center",
-              padding: 16,
+              alignItems: "stretch",
             }}
           >
-            <CafeButtonBackground uri={s.banner} />
-            <Copy
-              style={{ textAlign: "center", fontWeight: "600", fontSize: 20 }}
-            >
-              {s.name}
-            </Copy>
-            {distance !== undefined && (
-              <Small style={{ color: "#000" }}>
-                {distance < 1
-                  ? `${Math.round(distance * 1000)} m`
-                  : `${distance.toFixed(1)} km`}{" "}
-                away
-              </Small>
-            )}
+            <CafeCardContent uri={s.banner} name={s.name} distance={distance} />
           </Pressable>
         ))}
       </Row>
@@ -237,7 +223,7 @@ export function CafeMenu() {
               nav("Menu item");
             }}
             style={{
-              paddingVertical: 20,
+              paddingBottom: 20,
               borderBottomWidth: 1,
               borderColor: "#d9d9d9",
               gap: 8,

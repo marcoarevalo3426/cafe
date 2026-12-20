@@ -1,11 +1,14 @@
-import React, { useState } from "react";
+import { reportTimeZoneLabel, validTimeZone } from "./report-timezone";
+import React, { useEffect, useState } from "react";
 import { ScrollView } from "react-native";
 import { useApp } from "./context";
 import { api } from "./api";
 import { exportCSV } from "./platform";
-import { Box, Row, Copy, Small, Section, Btn, Empty } from "./ui";
+import { Box, Row, Copy, Small, Section, Btn, Empty, ErrorText } from "./ui";
 import { money } from "./types";
 import ReportDateField from "./ReportDateField";
+import OrderTrends from "./OrderTrends";
+import CustomerActivity from "./CustomerActivity";
 import {
   defaultReportDates,
   lastReportDate,
@@ -16,11 +19,64 @@ import {
   type OwnerOrderReport,
 } from "./order-reports";
 
-export function OrderReportSettings() {
+export function OrderReportSettings({ active = true }: { active?: boolean }) {
+  const { data } = useApp();
+  const store = data.stores.find((store) => store.id === data.user?.storeId);
+  const [timeZone, setTimeZone] = useState(store?.reportTimeZone);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!active || timeZone) return;
+    let cancelled = false;
+    setError("");
+    void api<{ storeId: string; timeZone: string }>("/reports/time-zone", {})
+      .then((result) => {
+        if (
+          !cancelled &&
+          result.storeId === store?.id &&
+          validTimeZone(result.timeZone)
+        )
+          setTimeZone(result.timeZone);
+      })
+      .catch((error) => {
+        if (!cancelled) setError(error.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, timeZone, store?.id, retry]);
+  if (!timeZone)
+    return (
+      <Box>
+        {error ? (
+          <>
+            <ErrorText>{error}</ErrorText>
+            <Btn outline onPress={() => setRetry(retry + 1)}>
+              Retry timezone lookup
+            </Btn>
+          </>
+        ) : (
+          <Small>Finding your cafe’s local timezone…</Small>
+        )}
+      </Box>
+    );
+  return <OwnerReportContent active={active} timeZone={timeZone} />;
+}
+function OwnerReportContent({
+  active,
+  timeZone,
+}: {
+  active: boolean;
+  timeZone: string;
+}) {
   const { data, nav, run, ownerReport, setOwnerReport } = useApp();
   const previous =
-    ownerReport?.storeId === data.user?.storeId ? ownerReport : null;
-  const initial = previous ?? defaultReportDates();
+    ownerReport &&
+    ownerReport.storeId === data.user?.storeId &&
+    ownerReport.timeZone === timeZone
+      ? ownerReport
+      : null;
+  const initial = previous ?? defaultReportDates(Date.now(), timeZone);
   const [startDate, setStartDate] = useState(initial.startDate),
     [endDate, setEndDate] = useState(initial.endDate);
   let maxEnd: string | undefined;
@@ -29,7 +85,7 @@ export function OrderReportSettings() {
   } catch {}
   async function generate(download = false) {
     await run(async () => {
-      reportDateRange(startDate, endDate);
+      reportDateRange(startDate, endDate, timeZone);
       const report = await api<OwnerOrderReport>("/reports/orders", {
         startDate,
         endDate,
@@ -43,44 +99,55 @@ export function OrderReportSettings() {
     });
   }
   return (
-    <Box
-      style={{
-        gap: 16,
-        borderWidth: 1,
-        borderColor: "#ddd",
-        borderRadius: 12,
-        padding: 20,
-      }}
-    >
-      <Copy style={{ fontWeight: "700", fontSize: 20 }}>Order reports</Copy>
-      <Small>
-        View cafe orders and processed voucher purchases. Choose a date range of
-        up to 1 month. Dates use Melbourne time.
-      </Small>
-      <Row style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
-        <ReportDateField
-          label="Start date"
-          value={startDate}
-          onChange={setStartDate}
-        />
-        <ReportDateField
-          label="End date"
-          value={endDate}
-          onChange={setEndDate}
-          min={startDate || undefined}
-          max={maxEnd}
-        />
-      </Row>
-      <Btn disabled={!startDate || !endDate} onPress={() => void generate()}>
-        Generate report
-      </Btn>
-      <Btn
-        outline
-        disabled={!startDate || !endDate}
-        onPress={() => void generate(true)}
+    <Box style={{ gap: 24 }}>
+      <OrderTrends
+        key={data.user?.storeId}
+        active={active}
+        timeZone={timeZone}
+      />
+      <CustomerActivity
+        key={"activity-" + data.user?.storeId}
+        active={active}
+      />
+      <Box
+        style={{
+          gap: 16,
+          borderWidth: 1,
+          borderColor: "#ddd",
+          borderRadius: 12,
+          padding: 20,
+        }}
       >
-        Download CSV
-      </Btn>
+        <Copy style={{ fontWeight: "700", fontSize: 20 }}>Order reports</Copy>
+        <Small>
+          View cafe orders and processed voucher purchases. Choose a date range
+          of up to 12 months. Dates use {reportTimeZoneLabel(timeZone)}.
+        </Small>
+        <Row style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+          <ReportDateField
+            label="Start date"
+            value={startDate}
+            onChange={setStartDate}
+          />
+          <ReportDateField
+            label="End date"
+            value={endDate}
+            onChange={setEndDate}
+            min={startDate || undefined}
+            max={maxEnd}
+          />
+        </Row>
+        <Btn disabled={!startDate || !endDate} onPress={() => void generate()}>
+          Generate report
+        </Btn>
+        <Btn
+          outline
+          disabled={!startDate || !endDate}
+          onPress={() => void generate(true)}
+        >
+          Download CSV
+        </Btn>
+      </Box>
     </Box>
   );
 }
@@ -107,7 +174,8 @@ export default function OrderReport({ report }: { report: OwnerOrderReport }) {
         {report.storeName}
       </Copy>
       <Small>
-        {report.startDate} to {report.endDate} · Melbourne time
+        {report.startDate} to {report.endDate} ·{" "}
+        {reportTimeZoneLabel(report.timeZone)}
       </Small>
       <Row style={{ flexWrap: "wrap" }}>
         <Btn
@@ -184,7 +252,7 @@ export default function OrderReport({ report }: { report: OwnerOrderReport }) {
                 }}
               >
                 <Copy role="cell" style={{ width: 150, fontSize: 13 }}>
-                  {reportDate(row.placedAt)}
+                  {reportDate(row.placedAt, report.timeZone)}
                 </Copy>
                 <Copy
                   role="cell"

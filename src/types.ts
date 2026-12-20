@@ -1,5 +1,7 @@
 export type Role = "owner" | "customer" | "admin";
 export interface User {
+  emailVerificationRequired?: boolean;
+  emailVerifiedAt?: number;
   guest?: boolean;
   id: string;
   email: string;
@@ -17,6 +19,8 @@ export interface User {
   adminAccount?: boolean;
 }
 export interface Store {
+  reportTimeZone?: string;
+  registrationPending?: boolean;
   coffeeRewardTarget?: number;
   showCoffeeRewards?: boolean;
   id: string;

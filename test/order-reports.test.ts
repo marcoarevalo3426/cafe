@@ -11,7 +11,7 @@ import {
   orderReportCSV,
 } from "../src/order-reports";
 
-test("report date ranges use inclusive Melbourne dates, enforce one month and handle daylight saving", () => {
+test("report date ranges use inclusive Melbourne dates, enforce twelve months and handle daylight saving", () => {
   assert.deepEqual(defaultReportDates(Date.UTC(2026, 11, 14, 14)), {
     startDate: "2026-12-01",
     endDate: "2026-12-15",
@@ -21,10 +21,17 @@ test("report date ranges use inclusive Melbourne dates, enforce one month and ha
     ["2026-02-01", "2026-02-28", 28],
     ["2024-02-01", "2024-02-29", 29],
   ] as const) {
-    assert.equal(lastReportDate(start), end);
     const range = reportDateRange(start, end);
     assert.equal((range.endExclusive - range.start) / 86400000, days);
   }
+  for (const [start, end] of [
+    ["2026-01-01", "2026-12-31"],
+    ["2026-12-15", "2027-12-14"],
+    ["2024-02-29", "2025-02-28"],
+  ])
+    assert.equal(lastReportDate(start), end);
+  const leapYear = reportDateRange("2024-01-01", "2024-12-31");
+  assert.equal((leapYear.endExclusive - leapYear.start) / 86400000, 366);
   const summer = reportDateRange("2026-12-01", "2026-12-01");
   assert.equal(summer.start, Date.UTC(2026, 10, 30, 13));
   assert.equal(summer.endExclusive, Date.UTC(2026, 11, 1, 13));
@@ -35,8 +42,8 @@ test("report date ranges use inclusive Melbourne dates, enforce one month and ha
   const spring = reportDateRange("2026-10-04", "2026-10-04");
   assert.equal((spring.endExclusive - spring.start) / 3600000, 23);
   for (const [start, end] of [
-    ["2026-12-01", "2027-01-01"],
-    ["2026-12-15", "2027-01-15"],
+    ["2026-12-01", "2027-12-01"],
+    ["2026-12-15", "2027-12-15"],
     ["2026-12-15", "2026-12-14"],
     ["2026-02-29", "2026-03-01"],
     ["bad", "2026-12-15"],
@@ -221,36 +228,89 @@ test("HTTP reports reject guests, customers, invalid ranges and another cafe own
   const server = createApp(d).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.on("listening", resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const base = `http://127.0.0.1:${(server.address() as any).port}/api/reports/orders`;
-  const post = (
-    token: string,
-    body: any = { startDate: "2026-12-01", endDate: "2026-12-31" },
-  ) =>
-    fetch(base, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
+  for (const kind of ["orders", "order-trends"]) {
+    const base = `http://127.0.0.1:${(server.address() as any).port}/api/reports/${kind}`;
+    const post = (
+      token: string,
+      body: any = { startDate: "2026-12-01", endDate: "2026-12-31" },
+    ) =>
+      fetch(base, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await post("invalid")).status, 401);
+    assert.equal((await post(customerLogin.token)).status, 403);
+    assert.equal((await post(admin.token)).status, 403);
+    for (const body of [
+      { startDate: "2026-12-01", endDate: "2027-12-01" },
+      { startDate: "2026-12-10", endDate: "2026-12-01" },
+      { startDate: "bad", endDate: "2026-12-01" },
+    ])
+      assert.equal((await post(ownerLogin.token, body)).status, 400);
+    const other = await post(otherLogin.token, {
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      storeId: owner.storeId,
     });
-  assert.equal((await post("invalid")).status, 401);
-  assert.equal((await post(customerLogin.token)).status, 403);
-  assert.equal((await post(admin.token)).status, 403);
-  for (const body of [
-    { startDate: "2026-12-01", endDate: "2027-01-01" },
-    { startDate: "2026-12-10", endDate: "2026-12-01" },
-    { startDate: "bad", endDate: "2026-12-01" },
-  ])
-    assert.equal((await post(ownerLogin.token, body)).status, 400);
-  const other = await post(otherLogin.token, {
+    assert.equal(other.status, 200);
+    const otherReport = await other.json();
+    assert.equal(
+      kind === "orders" ? otherReport.rows.length : otherReport.totalOrders,
+      0,
+    );
+    const result = await post(ownerLogin.token);
+    assert.equal(result.status, 200);
+    const report = await result.json();
+    assert.equal(
+      kind === "orders" ? report.rows.length : report.totalOrders,
+      3,
+    );
+  }
+});
+
+test("order trends count each cafe order and fulfilled voucher purchase once and reject stale ownership", async (t) => {
+  const { db, d, owner, range } = await fixture(t);
+  const report = await d.ownerOrderTrends(owner, {
     startDate: "2026-12-01",
     endDate: "2026-12-31",
-    storeId: owner.storeId,
+    storeId: "other-cafe",
   });
-  assert.equal(other.status, 200);
-  assert.deepEqual((await other.json()).rows, []);
-  const result = await post(ownerLogin.token);
-  assert.equal(result.status, 200);
-  assert.equal((await result.json()).rows.length, 3);
+  assert.equal(report.storeId, owner.storeId);
+  assert.equal(report.totalOrders, 3);
+  assert.equal(report.totalDays, 31);
+  assert.equal(report.averagePerDay, 3 / 31);
+  assert.equal(report.averagePerMonth, 3);
+  assert.deepEqual(report.monthly, [{ period: "2026-12", orders: 3 }]);
+  assert.equal(report.daily[0].orders, 2);
+  assert.equal(report.daily[30].orders, 1);
+  assert.ok(report.daily.slice(1, 30).every((point) => point.orders === 0));
+  assert.equal(
+    "rows" in report,
+    false,
+    "aggregation does not expose customer rows",
+  );
+  const longReport = await d.ownerOrderReport(owner, {
+    startDate: "2026-01-01",
+    endDate: "2026-12-31",
+  });
+  assert.equal(
+    longReport.rows.length,
+    4,
+    "twelve-month detailed reports retain all matching orders",
+  );
+  await db.put("stores", {
+    ...(await db.get<Store>("stores", owner.storeId!))!,
+    ownerId: "new-owner",
+  });
+  await assert.rejects(
+    d.ownerOrderTrends(owner, {
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+    }),
+    /Cafe not found/,
+  );
 });

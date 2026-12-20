@@ -171,7 +171,7 @@ docker compose up --build -d
 
 The app serves the compiled web UI, API, local design assets, and fonts. Caddy terminates HTTPS. MySQL uses a persistent named volume; use MySQL backup/restore tooling. A Node.js runtime is required for this backend. PHP-only hosting cannot execute it. `npm run prepare:hosting` prepares a Node hosting bundle without secrets. Use `APP_BASE_PATH=/cafe` only for subfolder hosting; the Amplify test runs at the domain root.
 
-Free cafes retain orders for six months; paid cafes retain them for 24 months. The cleanup runs at startup and hourly. This is a technical retention policy, not an accounting/archive system. Error logs and outbox entries are retained for up to 30 days; payment reconciliation records remain for idempotency.
+Free cafes retain orders for 12 months; paid cafes retain them for 24 months. The cleanup runs at startup and hourly. This is a technical retention policy, not an accounting/archive system. Error logs and outbox entries are retained for up to 30 days; payment reconciliation records remain for idempotency.
 
 App build configurations exported by management provide a name, API URL and cafe ID. Supply unique bundle/package identifiers and a separate Expo project for each independent app before building/signing it. Configuration generation does not deploy or duplicate signing credentials.
 
@@ -194,3 +194,7 @@ See [validation notes](docs/VALIDATION.md) for executed checks and remaining dev
 ## Direct voucher accounts upgrade
 
 Startup runs an idempotent compatibility migration: former Organisation users become Customers, voucher links become direct email assignments, and pending paid checkout details remain usable. Original records are archived in `legacy_archive` before retired entities and fields are removed. Existing voucher balances, validity and reservations are preserved. See `docs/AWS-TEST.md` for deployment and database replacement instructions.
+
+Owner Settings → Reports includes daily/monthly order trends and averages for up to 12 months, plus a Customer activity table for this month, the last 3/6 calendar months, and year to date (the cafe’s local timezone). New/returning purchasers are deduplicated by email per cafe using retained order history; new customers can also return within the same reporting period. Internal owner-generated vouchers do not count as customer purchases. Guest account conversions and Order again cart openings are recorded from this release in the `customerActivity` collection, retained for 12 months, and removed with the associated account/cafe. Historical event usage cannot be reconstructed.
+
+Owner report timezones are resolved from the cafe’s shop address using the existing public-address geocoder and an offline IANA timezone lookup. Address-specific results are cached; changing the shop address invalidates the match. Report ranges, calendar buckets, activity filters, on-screen timestamps and CSV exports use the resolved timezone and its daylight-saving rules. An unresolved address shows an actionable error rather than substituting Melbourne or the viewer’s timezone. Admin reports spanning multiple cafes retain their explicit Melbourne-time reporting convention.

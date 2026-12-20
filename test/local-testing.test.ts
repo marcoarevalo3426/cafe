@@ -1,3 +1,4 @@
+import { setPasswordFixture, TEST_PASSWORD } from "./support/auth";
 import { test } from "node:test";
 import { request as httpRequest } from "node:http";
 import assert from "node:assert/strict";
@@ -182,8 +183,10 @@ test("local Testing mode skips codes for designated emails, opens account choice
       (await post("/auth/testing", { email: "other@example.com" })).status,
       403,
     );
+    await setPasswordFixture(db, "marevalo@nepgroup.com");
     const localSignIn = await post("/auth/request", {
       email: "marevalo@nepgroup.com",
+      password: TEST_PASSWORD,
     });
     const localAccount = await localSignIn.json();
     assert.equal(localAccount.user.role, "admin");
@@ -197,7 +200,7 @@ test("local Testing mode skips codes for designated emails, opens account choice
   }
 });
 
-test("local sign-in recognizes existing emails without a code and preserves their roles and payment settings", async (t) => {
+test("local sign-in requires existing account passwords and preserves their roles and payment settings", async (t) => {
   const db = new Database();
   t.after(() => db.close());
   const d = new Domain(db, true);
@@ -214,13 +217,14 @@ test("local sign-in recognizes existing emails without a code and preserves thei
     ["owner@cafe.test", "owner"],
     ["marevalo@nepgroup.com", "admin"],
   ] as const) {
+    await setPasswordFixture(db, email);
     const response = await fetch(base + "/auth/request", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Cafe-Client": "native",
       },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, password: TEST_PASSWORD }),
     });
     assert.equal(response.status, 200);
     const result = await response.json();
@@ -254,9 +258,10 @@ test("local sign-in recognizes existing emails without a code and preserves thei
     }),
   });
   const signup = await unknown.json();
-  assert.equal(signup.user.email, "unknown@cafe.test");
+  assert.equal(unknown.status, 403);
+  assert.equal(signup.user, undefined);
   assert.equal(signup.developmentCode, undefined);
-  assert.equal((await db.list("users")).length, count + 1);
+  assert.equal((await db.list("users")).length, count);
   assert.equal((await db.list("jobs")).length, 0);
 });
 
@@ -299,11 +304,13 @@ for (const config of [
         orderNotifications: true,
         announcements: true,
       });
+      await setPasswordFixture(db, "known@cafe.test");
       const request = await fetch(`${base}/auth/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: "known@cafe.test",
+          password: TEST_PASSWORD,
           skipVerification: true,
         }),
       });
@@ -355,8 +362,10 @@ test("public requests cannot expose Testing mode or reuse a local test session",
     const bootstrap = await send("/bootstrap");
     assert.equal(bootstrap.data.testingModeAvailable, false);
     assert.equal(bootstrap.data.user, null);
+    await setPasswordFixture(db, "marevalo@nepgroup.com");
     const request = await send("/auth/request", {
       email: "marevalo@nepgroup.com",
+      password: TEST_PASSWORD,
     });
     assert.equal(request.status, 200);
     assert.equal(request.data.user.email, "marevalo@nepgroup.com");

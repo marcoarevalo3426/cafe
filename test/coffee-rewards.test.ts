@@ -308,7 +308,7 @@ test("completed guest coffee purchases become stamps only after creating a custo
   assert.equal((await d.bootstrap(null)).coffeeRewards, undefined);
   const registered = await d.registerGuest(
     guest.user,
-    "guest-coffee-test-password",
+    "Guest1!coffee-test-password",
   );
   const account = (await d.bootstrap(registered.user)).coffeeRewards![0];
   assert.equal(account.target, 5);

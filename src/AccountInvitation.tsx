@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Box, Copy, Small, Field, ErrorText, Btn, Link } from "./ui";
 import { useApp } from "./context";
 import { api, setSession } from "./api";
+import { passwordValid, PASSWORD_HELP } from "./password-policy";
 export default function AccountInvitation({
   heading = "Unlock more features",
 }: {
@@ -14,8 +15,7 @@ export default function AccountInvitation({
   const [saving, setSaving] = useState(false);
   async function createAccount() {
     setError("");
-    if (password.length < 8 || password.length > 128)
-      return setError("Use a password between 8 and 128 characters.");
+    if (!passwordValid(password)) return setError(PASSWORD_HELP);
     if (password !== confirmPassword)
       return setError("The passwords do not match.");
     setSaving(true);
@@ -60,7 +60,7 @@ export default function AccountInvitation({
         autoComplete="new-password"
         maxLength={128}
       />
-      <Small>At least 8 characters.</Small>
+      <Small>{PASSWORD_HELP}</Small>
       <Field
         label="Confirm password"
         value={confirmPassword}
