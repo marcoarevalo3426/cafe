@@ -1,0 +1,43 @@
+.gitignore
+  s_28d8a426d303da::t_5a41ce45acbbd5 33-35
+server/app.ts
+  s_28d8a426d303da::t_aef4e2b3587693 503-512
+server/domain.ts
+  s_28d8a426d303da::t_22aa99fe60bb2a 2113-2116
+server/promotion.ts
+  s_28d8a426d303da::t_e8ba5ef4b8b310 1-200
+src/Account.tsx
+  s_28d8a426d303da::t_a6846ac872a1b5 45,355,467-473
+src/HowToUse.tsx
+  s_28d8a426d303da::t_d33a04db6875f5 47
+src/Promote.tsx
+  s_28d8a426d303da::t_c9392cb1511a40 1-166
+src/platform.ts
+  s_28d8a426d303da::t_4e71e5f8fcc26c 187-206
+src/platform.web.ts
+  s_28d8a426d303da::t_8ea3ae623a9020 146-159
+src/promotion.ts
+  s_28d8a426d303da::t_6cc0f8b09a2d6e 1-17
+package-lock.json
+  s_28d8a426d303da::t_87f2d0db11b3b0 38-39,53,61,5628-5645,6669-6678,8660-8668,8785-8790,12613-12619,14384-14389,14564-14581,14938-14954,14964-15047,15558-15563,16122-16127,18227-18232
+package.json
+  s_28d8a426d303da::t_ff2b2a8fe02a99 63-64,78,86
+test/promotion.test.ts
+  s_28d8a426d303da::t_f702a32ce69fd6 1-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "286677bee9f5ab9b37024b5c50f5b2d8254e997d",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
