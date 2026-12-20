@@ -1,0 +1,34 @@
+src/Auth.tsx
+  s_28d8a426d303da::t_e675957b1d5ce7 85,109
+  s_28d8a426d303da::t_6ad2b6d57684f4 1,13,111-113,131-141
+README.md
+  s_28d8a426d303da::t_493ad0311a86a8 201-202
+server/app.ts
+  s_28d8a426d303da::t_cea98bf09c60dd 199-224,1192-1193
+server/password-recovery-email.ts
+  s_28d8a426d303da::t_3f5cc72e79c60d 1-31
+server/passwords.ts
+  s_28d8a426d303da::t_5fe9f77b3e0da1 4,12-13,20-25,33-51
+src/ForgotPassword.tsx
+  s_28d8a426d303da::t_caf38953d616f0 1-121
+src/HowToUse.tsx
+  s_28d8a426d303da::t_e3adad60a62e98 85
+src/password-recovery.ts
+  s_28d8a426d303da::t_f29298a1574563 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9304c93b7cbb9da81c616e132e69d504cb682843",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
