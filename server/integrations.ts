@@ -111,6 +111,19 @@ export async function processJobs(domain: Domain) {
       )
       .slice(0, 30)) {
       try {
+        if (
+          job.data?.kind === "password-recovery" &&
+          Number(job.data.expiresAt) <= Date.now()
+        ) {
+          await domain.db.put("jobs", {
+            ...job,
+            sentAt: Date.now(),
+            message: "Expired password-recovery email. Content removed.",
+            html: undefined,
+            attachments: undefined,
+          });
+          continue;
+        }
         const delivered =
           job.data?.sensitive === "true"
             ? {

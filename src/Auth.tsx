@@ -1,15 +1,16 @@
+import ForgotPassword from "./ForgotPassword";
 import React, { useState, useEffect } from "react";
 import { View, KeyboardAvoidingView, Platform } from "react-native";
 import { Copy, Card, Btn, Field, ErrorText, Small, Link } from "./ui";
 import { api, setSession } from "./api";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
-import { APP_LOADING_TEXT } from "./brand";
 export default function Auth() {
   const { data, refresh, nav, run, setStoreId, logout } = useApp();
   const [stage, setStage] = useState<"email" | "role">(
     data.user && !data.user.role ? "role" : "email",
   );
+  const [forgotVisible, setForgotVisible] = useState(false);
   const [email, setEmail] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -81,7 +82,7 @@ export default function Auth() {
             <Copy
               style={{ fontSize: 20, fontWeight: "700", textAlign: "center" }}
             >
-              {APP_LOADING_TEXT}
+              My Cafe
             </Copy>
             <Field
               label="Email"
@@ -105,8 +106,11 @@ export default function Auth() {
               onSubmitEditing={() => void send()}
             />
             <Btn disabled={busy} onPress={() => void send()}>
-              {busy ? APP_LOADING_TEXT : "Sign in"}
+              {busy ? "Signing in…" : "Sign in"}
             </Btn>
+            <Link disabled={busy} onPress={() => setForgotVisible(true)}>
+              Forgot my password
+            </Link>
             {error && <ErrorText>{error}</ErrorText>}
           </>
         ) : (
@@ -124,6 +128,17 @@ export default function Auth() {
           </>
         )}
       </Card>
+      <ForgotPassword
+        visible={forgotVisible}
+        initialEmail={email}
+        onClose={() => setForgotVisible(false)}
+        onSignIn={(address) => {
+          setEmail(address);
+          setPassword("");
+          setError("");
+          setForgotVisible(false);
+        }}
+      />
       {stage === "email" && (
         <View
           style={{ position: "absolute", bottom: 24, alignItems: "center" }}

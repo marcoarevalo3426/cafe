@@ -82,7 +82,7 @@ const guides = [
       {
         title: "Profile",
         steps: [
-          "Create an account after guest checkout or sign in through the side menu using your email address and password to access your Profile. Use its Password section to update your password. If your existing account has no password, ask Admin to send you a temporary password.",
+          "Create an account after guest checkout or sign in through the side menu using your email address and password to access your Profile. Use its Password section to update your password. If you forget your password, choose Forgot my password on the sign-in form. Enter your registered email, then use the seven-digit temporary password from your email to sign in within 30 minutes. Change it in Profile → Password.",
           "Use Profile to update your name, company name and contact details, then save. Use Payment method in the side menu to add or manage cards securely. Saved cards are linked to the relevant cafe's payment setup; the app shows masked card details.",
         ],
       },

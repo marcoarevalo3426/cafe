@@ -1,3 +1,8 @@
+import { passwordRecoveryEmail } from "./password-recovery-email";
+import {
+  PASSWORD_RECOVERY_MESSAGE,
+  type PasswordRecoveryResult,
+} from "../src/password-recovery";
 import {
   cafeTimeZone,
   cachedCafeTimeZone,
@@ -44,6 +49,8 @@ import {
 } from "../src/coffee-rewards";
 import {
   passwordRecord,
+  recoveryPasswordRecord,
+  type PasswordResetRecord,
   passwordMatches,
   temporaryPassword,
   type PasswordRecord,
@@ -352,18 +359,165 @@ export class Domain {
   }
   async signInWithEmail(raw: unknown, password?: unknown) {
     const address = email(raw);
-    return this.db.atomic(async () => {
+    const result = await this.db.atomic(async () => {
       const stored = (await this.db.list<User>("users")).find(
         (u) => u.email === address,
       );
-      const credentials =
-        stored && (await this.db.get<PasswordRecord>("passwords", stored.id));
-      assert(
-        credentials && (await passwordMatches(credentials, password)),
-        "Incorrect email or password. If you have not set a password, ask Admin to reset it.",
-        403,
+      if (!stored || stored.disabled) return null;
+      const credentials = await this.db.get<PasswordRecord>(
+        "passwords",
+        stored.id,
       );
-      return this.createSession(stored!);
+      const now = Date.now();
+      const activeCredential =
+        credentials &&
+        (!credentials.recoveryExpiresAt ||
+          (credentials.recoveryExpiresAt > now &&
+            (credentials.failedAttempts ?? 0) < 5));
+      if (activeCredential && (await passwordMatches(credentials, password)))
+        return this.createSession(stored);
+      if (
+        credentials?.recoveryExpiresAt &&
+        credentials.recoveryExpiresAt > now &&
+        (credentials.failedAttempts ?? 0) < 5
+      )
+        await this.db.put("passwords", {
+          ...credentials,
+          failedAttempts: (credentials.failedAttempts ?? 0) + 1,
+        });
+      const reset = await this.db.get<PasswordResetRecord>(
+        "passwordResets",
+        stored.id,
+      );
+      if (
+        reset &&
+        reset.email === stored.email &&
+        reset.expires > now &&
+        reset.attempts < 5 &&
+        typeof password === "string" &&
+        /^\d{7}$/.test(password)
+      ) {
+        if (await passwordMatches(reset, password)) {
+          await this.revokeSessions(stored.id);
+          await this.db.put<PasswordRecord>("passwords", {
+            id: stored.id,
+            salt: reset.salt,
+            hash: reset.hash,
+            temporary: true,
+            recoveryExpiresAt: reset.expires,
+            failedAttempts: 0,
+          });
+          await this.db.delete("passwordResets", stored.id);
+          await this.invalidateAccessEmails(stored.email);
+          return this.createSession(stored);
+        }
+        await this.db.put("passwordResets", {
+          ...reset,
+          attempts: reset.attempts + 1,
+        });
+      }
+      return null;
+    });
+    // Reject after the transaction commits so failed recovery attempts are retained.
+    assert(result, "Incorrect email or password.", 403);
+    return result;
+  }
+  async requestPasswordRecovery(
+    raw: unknown,
+    appUrl: string,
+  ): Promise<PasswordRecoveryResult> {
+    const address = email(raw);
+    accountLinks(appUrl);
+    const { password, record } =
+      await recoveryPasswordRecord("pending-recovery");
+    return this.db.atomic(async () => {
+      const user = (await this.db.list<User>("users")).find(
+        (u) => u.email === address,
+      );
+      const response = {
+        ok: true as const,
+        message: PASSWORD_RECOVERY_MESSAGE,
+      };
+      if (!user || user.disabled) return response;
+      const now = Date.now();
+      const previous = await this.db.get<PasswordResetRecord>(
+        "passwordResets",
+        user.id,
+      );
+      const limit = await this.db.get<{
+        id: string;
+        userId: string;
+        expires: number;
+        count: number;
+      }>("passwordRecoveryLimits", user.id);
+      if (
+        (previous && now - previous.createdAt < 60000) ||
+        (limit && limit.expires > now && limit.count >= 3)
+      )
+        return response;
+      await this.db.put("passwordRecoveryLimits", {
+        id: user.id,
+        userId: user.id,
+        expires: limit && limit.expires > now ? limit.expires : now + 3600000,
+        count: limit && limit.expires > now ? limit.count + 1 : 1,
+      });
+      const expires = record.recoveryExpiresAt;
+      await this.db.put<PasswordResetRecord>("passwordResets", {
+        ...record,
+        id: user.id,
+        userId: user.id,
+        email: address,
+        expires,
+        createdAt: now,
+        attempts: 0,
+      });
+      for (const job of await this.db.list<Job>("jobs"))
+        if (
+          job.type === "email" &&
+          job.to === address &&
+          !job.sentAt &&
+          job.data?.kind === "password-recovery"
+        )
+          await this.db.put("jobs", {
+            ...job,
+            sentAt: now,
+            message: "Superseded account-access email. Content removed.",
+            html: undefined,
+            attachments: undefined,
+          });
+      const verificationUrl = user.emailVerificationRequired
+        ? await this.createBusinessVerificationLink(user, appUrl, false)
+        : undefined;
+      const mail = passwordRecoveryEmail({
+        name: user.name,
+        email: address,
+        password,
+        appUrl,
+        verificationUrl,
+      });
+      await this.queue(
+        "email",
+        address,
+        mail.subject,
+        mail.message,
+        {
+          kind: "password-recovery",
+          sensitive: "true",
+          expiresAt: String(expires),
+        },
+        mail.html,
+      );
+      return {
+        ...response,
+        ...(this.demo
+          ? {
+              developmentEmail: {
+                temporaryPassword: password,
+                signInUrl: mail.signInUrl,
+              },
+            }
+          : {}),
+      };
     });
   }
 
@@ -388,14 +542,14 @@ export class Domain {
           attachments: undefined,
         });
   }
-  private async verificationEmailForBusiness(
+  private async createBusinessVerificationLink(
     user: User,
-    password: string,
     appUrl: string,
+    replace = true,
   ) {
     const token = randomBytes(32).toString("hex");
     for (const record of await this.db.list<any>("businessVerifications"))
-      if (record.userId === user.id)
+      if (replace && record.userId === user.id)
         await this.db.delete("businessVerifications", record.id);
     await this.db.put("businessVerifications", {
       id: digest(token),
@@ -404,7 +558,17 @@ export class Domain {
       createdAt: Date.now(),
       expires: Date.now() + 86400000,
     });
-    const verificationUrl = accountLinks(appUrl, token);
+    return accountLinks(appUrl, token);
+  }
+  private async verificationEmailForBusiness(
+    user: User,
+    password: string,
+    appUrl: string,
+  ) {
+    const verificationUrl = await this.createBusinessVerificationLink(
+      user,
+      appUrl,
+    );
     const store = user.storeId
       ? await this.db.get<Store>("stores", user.storeId)
       : undefined;
@@ -535,6 +699,7 @@ export class Domain {
       const account = await this.db.get<User>("users", user.id);
       assert(account && !account.disabled, "Account unavailable.", 403);
       await this.db.put("passwords", next);
+      await this.db.delete("passwordResets", user.id);
       await this.revokeSessions(user.id);
       await this.invalidateAccessEmails(account.email);
       return this.createSession(account);
@@ -551,6 +716,7 @@ export class Domain {
       const user = await this.db.get<User>("users", userId);
       assert(user, "Account not found.", 404);
       await this.db.put("passwords", next);
+      await this.db.delete("passwordResets", userId);
       await this.revokeSessions(userId);
       await this.invalidateAccessEmails(user.email);
       if (user.emailVerificationRequired)
@@ -1018,7 +1184,13 @@ export class Domain {
       ))
         if (event.createdAt < activityCutoff.getTime())
           await this.db.delete("customerActivity", event.id);
-      for (const kind of ["sessions", "otp", "businessVerifications"])
+      for (const kind of [
+        "sessions",
+        "otp",
+        "businessVerifications",
+        "passwordResets",
+        "passwordRecoveryLimits",
+      ])
         for (const row of await this.db.list<Session>(kind))
           if (row.expires < now) await this.db.delete(kind, row.id);
       for (const form of await this.db.list<{ id: string; expires: number }>(

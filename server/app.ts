@@ -196,6 +196,32 @@ export function createApp(
     standardHeaders: "draft-8",
     legacyHeaders: false,
   });
+  const passwordRecoveryLimit = rateLimit({
+    windowMs: 15 * 60000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      error: "Too many password reset requests. Please try again later.",
+    },
+  });
+  app.post(
+    "/api/auth/forgot-password",
+    passwordRecoveryLimit,
+    async (req, res) => {
+      const result = await d.requestPasswordRecovery(
+        req.body?.email,
+        origin + prefix,
+      );
+      res.json({
+        ok: true,
+        message: result.message,
+        ...(testingAvailable(req) && result.developmentEmail
+          ? { developmentEmail: result.developmentEmail }
+          : {}),
+      });
+    },
+  );
   const respondSession = (
     req: express.Request,
     res: express.Response,
@@ -1163,6 +1189,8 @@ export function createApp(
             "paymentAttempts",
             "coffeeLoyalty",
             "customerActivity",
+            "passwordResets",
+            "passwordRecoveryLimits",
           ])
             for (const row of await d.db.list<any>(kind))
               if (storeIds.includes(row.storeId) || row.userId === target.id)
