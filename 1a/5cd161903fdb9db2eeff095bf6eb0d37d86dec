@@ -1,0 +1,92 @@
+public/index.html
+  s_28d8a426d303da::t_1b34ef0fd3d198 1
+webpack.config.cjs
+  s_28d8a426d303da::t_1b34ef0fd3d198 8,13-14,16,18-35,38,40,42-47,49-50,52-53,57-58,61,66,69-75,78-82
+  s_28d8a426d303da::t_77e9c55eedf9e7 1-7,9-12,15,17,36-37,39,41,48,51,54-56,59-60,62-65,67-68,76-77
+src/AdminApp.tsx
+  s_28d8a426d303da::t_f8a110ed9d741a 10,18,38,117-137,172
+  s_28d8a426d303da::t_d567116d380de8 1-5,7-9,11-13,15-17,19-31,33-37,39,41-56,58-64,66-68,70-106,108-116,138-171,173-182,184-188,190-194,196,198-203,205-206,208,210-211,213-221,223-239,241-248,250-252,254-257
+  s_28d8a426d303da::t_aef37d91a4a8a4 6,14,32,40,57,65,69,107,183,189,195,197,204,207,209,212,222,240,249,253,258-264
+scripts/publish-aws.mjs
+  s_28d8a426d303da::t_8e2b57069a59f5 28,52,66
+  s_28d8a426d303da::t_bd0d11da8da8e2 5-12
+scripts/publish-admin-aws.mjs
+  s_28d8a426d303da::t_bd0d11da8da8e2 6-8
+  s_28d8a426d303da::t_8e2b57069a59f5 1-5,9-13
+src/index.admin.web.tsx
+  s_28d8a426d303da::t_d567116d380de8 1-5
+src/navigation.ts
+  s_28d8a426d303da::t_7c89b41f42c27f 31,37
+  s_28d8a426d303da::t_249aa0d329fcc9 9,27
+test/account-choice.test.ts
+  s_28d8a426d303da::t_1ac72584acaaeb 146-152
+test/feedback.test.ts
+  s_28d8a426d303da::t_1ac72584acaaeb 239-244
+test/lambda-http.test.ts
+  s_28d8a426d303da::t_1ac72584acaaeb 128-136,142-144
+  s_28d8a426d303da::t_f8a110ed9d741a 169
+server/domain.ts
+  s_28d8a426d303da::t_481a2fd18657c9 375-379,390-391
+  s_28d8a426d303da::t_fbee11f73e63c4 386-389
+server/app.ts
+  s_28d8a426d303da::t_481a2fd18657c9 35-36,42,153-155,270,273-276,278-279
+  s_28d8a426d303da::t_1b34ef0fd3d198 288,381-392,394-397,399-400,404
+  s_28d8a426d303da::t_f8a110ed9d741a 50-55,324-329,334
+  s_28d8a426d303da::t_43b421848d0a3b 34
+  s_28d8a426d303da::t_d9bba799fe3232 43
+  s_28d8a426d303da::t_9d869de31f2440 277
+  s_28d8a426d303da::t_3b3eeba385c205 280-282,285-287
+  s_28d8a426d303da::t_f1fb715d2dcc41 289-291
+  s_28d8a426d303da::t_1916483a54339c 393
+  s_28d8a426d303da::t_9dc5302c7df345 398
+  s_28d8a426d303da::t_13d3672aee932d 401-403
+  s_28d8a426d303da::t_fec87eb570da97 283-284,292-297,749,803,832,948
+test/test-email-sign-in.test.ts
+  s_28d8a426d303da::t_1ac72584acaaeb 59,123,127,132-135
+docs/ADMIN-PORTAL.md
+  s_28d8a426d303da::t_f0aef8a525ac96 1-63
+package.json
+  s_28d8a426d303da::t_1b34ef0fd3d198 33-35
+src/api.ts
+  s_28d8a426d303da::t_481a2fd18657c9 16-19
+.gitignore
+  s_28d8a426d303da::t_1b34ef0fd3d198 36-38
+test/cafe-search.test.ts
+  s_28d8a426d303da::t_7c89b41f42c27f 56,60,65-66,68
+  s_28d8a426d303da::t_6af9d1216ff100 67
+src/Auth.tsx
+  s_28d8a426d303da::t_481a2fd18657c9 8,85,142
+test/admin-portal.test.ts
+  s_28d8a426d303da::t_bd0d11da8da8e2 15-20,23-24,32-35,37-52,56,61-69,71-76,79-82,86-100,122-126,128-131,134,137-142,144-152,154-163,170,172-175,178,180-182,185-187
+  s_28d8a426d303da::t_8e2b57069a59f5 1-12,14,21-22,31,36,53-55,57-60,70,77-78,83-85,127,132-133,135-136,143,153,171,176-177,179,183-184,188-189,191-192
+  s_28d8a426d303da::t_51a47812c93556 13,25-30,164-169
+  s_28d8a426d303da::t_9d19845416ff9d 101-121,190
+scripts/verify-web-surfaces.mjs
+  s_28d8a426d303da::t_f0aef8a525ac96 1-5,7,17
+  s_28d8a426d303da::t_51a47812c93556 6,8-16,18-50
+.github/workflows/ci.yml
+  s_28d8a426d303da::t_51a47812c93556 33
+  s_28d8a426d303da::t_a421f93faa708a 32,42-45
+test/local-testing.test.ts
+  s_28d8a426d303da::t_1ac72584acaaeb 187,221-229,231,369
+src/App.tsx
+  s_28d8a426d303da::t_f7041bd108aa6c 343,509-510,768
+infra/aws-test.json
+  s_28d8a426d303da::t_7cd68afd14c516 3,29-54,294-295,336-344,354-359,382-383,424-432,439-444,626-748,764-772,801-821
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1a5cd161903fdb9db2eeff095bf6eb0d37d86dec",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
