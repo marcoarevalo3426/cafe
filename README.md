@@ -1,4 +1,4 @@
-# NEP Cafe Vouchers
+# My Cafe
 
 React Native + TypeScript application for cafe ordering, corporate vouchers, and cafe management. The same Emotion Native components run on iOS, Android, and the Webpack website through React Native Web. An Express API uses MySQL for conventional hosting and DynamoDB on demand for the low-cost AWS test deployment.
 

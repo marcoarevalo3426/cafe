@@ -1,9 +1,20 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView } from "react-native";
 import { useApp } from "./context";
 import { api } from "./api";
 import { exportCSV } from "./platform";
-import { Box, Row, Copy, Small, Field, Check, Btn, Empty } from "./ui";
+import {
+  Box,
+  Row,
+  Copy,
+  Small,
+  Field,
+  Check,
+  Btn,
+  Empty,
+  Select,
+  Dialog,
+} from "./ui";
 import ReportDateField from "./ReportDateField";
 import FeedbackInbox from "./FeedbackInbox";
 import {
@@ -18,6 +29,13 @@ import {
   type AdminFeedbackReport,
   type AdminLogReport,
 } from "./admin-reports";
+
+import {
+  ERROR_LOG_CATEGORIES,
+  errorLogCategoryLabel,
+  type ErrorLogCategory,
+  type AdminErrorLogList,
+} from "./error-logs";
 
 function useReportDates() {
   const [initial] = useState(defaultReportDates);
@@ -163,14 +181,58 @@ export function AdminFeedback() {
   );
 }
 export function AdminErrorLogs() {
-  const { data, run } = useApp();
+  const { data, run, refresh } = useApp();
   const dates = useReportDates();
-  const logs = [...(data.logs ?? [])]
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, ADMIN_LOG_LIMIT);
+  const [category, setCategory] = useState<ErrorLogCategory | "">("");
+  const [result, setResult] = useState<AdminErrorLogList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const logRevision = JSON.stringify(data.logs ?? []);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setResult(null);
+    setError("");
+    void api<AdminErrorLogList>(
+      "/admin/error-logs" +
+        (category ? `?category=${encodeURIComponent(category)}` : ""),
+    )
+      .then((next) => {
+        if (active) setResult(next);
+      })
+      .catch((err) => {
+        if (active)
+          setError(
+            err instanceof Error ? err.message : "Could not load error logs.",
+          );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [category, reload, logRevision]);
+  const logs = result?.rows ?? [];
   return (
     <Box style={{ gap: 24 }}>
-      <Copy style={{ fontSize: 20, fontWeight: "700" }}>Export error logs</Copy>
+      <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <Copy style={{ fontSize: 20, fontWeight: "700" }}>Error logs</Copy>
+        <Btn small outline onPress={() => setReload((value) => value + 1)}>
+          Refresh
+        </Btn>
+      </Row>
+      <Select
+        label="Error category"
+        value={category}
+        options={[
+          { value: "", label: "All categories" },
+          ...ERROR_LOG_CATEGORIES,
+        ]}
+        onChange={(value) => setCategory(value as ErrorLogCategory | "")}
+      />
       <ReportDates dates={dates} />
       <Btn
         disabled={!dates.range}
@@ -178,23 +240,54 @@ export function AdminErrorLogs() {
           void run(async () => {
             const report = await api<AdminLogReport>(
               "/admin/reports/error-logs",
-              { startDate: dates.startDate, endDate: dates.endDate },
+              {
+                startDate: dates.startDate,
+                endDate: dates.endDate,
+                ...(category ? { category } : {}),
+              },
             );
             await exportCSV(
               errorLogReportCSV(report),
-              `cafe-error-logs-${report.startDate}-to-${report.endDate}.csv`,
+              `cafe-error-logs${category ? `-${category}` : ""}-${report.startDate}-to-${report.endDate}.csv`,
             );
           })
         }
       >
         Export error logs CSV
       </Btn>
+      <Btn
+        outline
+        disabled={loading || !result?.total}
+        onPress={() => setConfirmDelete(true)}
+      >
+        Delete all error logs
+      </Btn>
       <Small>
-        The latest {ADMIN_LOG_LIMIT} error logs are shown below. CSV exports
-        include all retained logs in the selected date range. Logs are retained
-        for 30 days.
+        The latest {ADMIN_LOG_LIMIT} logs in the selected category are shown
+        below. CSV exports include all retained logs matching the category and
+        selected dates. Logs are retained for 30 days.
       </Small>
-      {!logs.length && <Empty>No errors recorded.</Empty>}
+      {loading && (
+        <Small accessibilityLiveRegion="polite">Loading error logs…</Small>
+      )}
+      {!!error && (
+        <Copy accessibilityLiveRegion="polite" style={{ color: "#b3261e" }}>
+          {error}
+        </Copy>
+      )}
+      {!loading && result && (
+        <Small accessibilityLiveRegion="polite">
+          Showing {logs.length} of {result.matching} error logs
+          {category ? ` in ${errorLogCategoryLabel(category)}` : ""}.
+        </Small>
+      )}
+      {!loading && result && !logs.length && (
+        <Empty>
+          {result.total
+            ? "No error logs in this category."
+            : "No errors recorded."}
+        </Empty>
+      )}
       {logs.map((log) => (
         <Box
           key={log.id}
@@ -205,10 +298,42 @@ export function AdminErrorLogs() {
             borderColor: "#d9d9d9",
           }}
         >
-          <Small>{reportDate(log.createdAt)} · Melbourne time</Small>
+          <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <Small style={{ color: "#1e1e1e", fontWeight: "700" }}>
+              {errorLogCategoryLabel(log.category)}
+            </Small>
+            <Small>{reportDate(log.createdAt)} · Melbourne time</Small>
+          </Row>
           <Copy>{log.message}</Copy>
         </Box>
       ))}
+      <Dialog
+        visible={confirmDelete}
+        title="Delete all error logs?"
+        onClose={() => setConfirmDelete(false)}
+      >
+        <Copy>
+          Permanently delete all stored error logs across every category and
+          date, including logs hidden by the current filter? This cannot be
+          undone.
+        </Copy>
+        <Btn
+          onPress={() =>
+            void run(async () => {
+              await api("/admin/error-logs/delete-all", { confirm: true });
+              setConfirmDelete(false);
+              setResult({ rows: [], total: 0, matching: 0 });
+              await refresh();
+              setReload((value) => value + 1);
+            }, "All error logs deleted.")
+          }
+        >
+          Delete all error logs
+        </Btn>
+        <Btn outline onPress={() => setConfirmDelete(false)}>
+          Cancel
+        </Btn>
+      </Dialog>
     </Box>
   );
 }

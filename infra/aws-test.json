@@ -92,7 +92,7 @@
         }
       },
       "Properties": {
-        "Name": "nep-cafe-voucher-test",
+        "Name": "my-cafe",
         "Platform": "WEB",
         "CustomRules": [
           {

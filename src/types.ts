@@ -171,7 +171,7 @@ export interface Bootstrap {
   cards: SavedCard[];
   feedback?: Feedback[];
   users?: User[];
-  logs?: { id: string; message: string; createdAt: number }[];
+  logs?: import("./error-logs").ErrorLog[];
   settings?: { subscriptionPrice: number; defaultLogo?: string };
   builds?: { id: string; storeId: string; name: string; createdAt: number }[];
 }

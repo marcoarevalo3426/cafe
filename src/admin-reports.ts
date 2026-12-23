@@ -1,12 +1,13 @@
 import type { Feedback } from "./types";
 import { reportDate } from "./order-reports";
+import {
+  errorLogCategory,
+  errorLogCategoryLabel,
+  type ErrorLog,
+} from "./error-logs";
+export type { ErrorLog } from "./error-logs";
 
 export const ADMIN_LOG_LIMIT = 20;
-export interface ErrorLog {
-  id: string;
-  message: string;
-  createdAt: number;
-}
 export interface AdminFeedbackReport {
   startDate: string;
   endDate: string;
@@ -67,9 +68,10 @@ export function feedbackReportCSV(report: AdminFeedbackReport) {
 }
 export function errorLogReportCSV(report: AdminLogReport) {
   return csv([
-    ["Date (Melbourne time)", "Error ID", "Message"],
+    ["Date (Melbourne time)", "Category", "Error ID", "Message"],
     ...report.rows.map((row) => [
       reportDate(row.createdAt),
+      errorLogCategoryLabel(errorLogCategory(row)),
       row.id,
       row.message,
     ]),

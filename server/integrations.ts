@@ -199,6 +199,7 @@ export async function processJobs(domain: Domain) {
         });
         await domain.log(
           `${job.type} delivery failed for job ${job.id}: ${error}`,
+          job.type === "email" ? "email" : "notifications",
         );
       }
     }
@@ -237,7 +238,10 @@ async function checkReceipts(domain: Domain) {
         await domain.db.delete("pushReceipts", j.id);
     }
   } catch {
-    await domain.log("Could not check push delivery receipts.");
+    await domain.log(
+      "Could not check push delivery receipts.",
+      "notifications",
+    );
   }
 }
 
@@ -278,6 +282,7 @@ export async function reconcilePayments(
       } catch {
         await domain.log(
           `Payment reconciliation requires attention for checkout ${c.id}.`,
+          "payments",
         );
       }
     }

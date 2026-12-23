@@ -1,12 +1,14 @@
-# AWS test deployment
+# AWS production deployment
 
-Product name: **NEP Cafe Vouchers**.
+Product name: **My Cafe**.
 
-Website: https://test.d2kzvdmp17kwpy.amplifyapp.com
+Website: https://test.d3idc72t6c10wy.amplifyapp.com
 
-Amplify app name: `nep-cafe-voucher-test`.
+Amplify app name: `my-cafe`.
 
-Account: `375033595717` (NEP). Region: `ap-southeast-2` (Sydney). Stack: `cafe-test`; private artifact stack: `cafe-test-artifacts`. Active DynamoDB table: `nep-cafe-test-data`.
+Account: `337221602016` (AnchorTag). Profile: `anchortag`. Region: `ap-southeast-2` (Sydney). Stack: `anchortag-cafe-production`; private artifact stack: `anchortag-cafe-production-artifacts`. Active DynamoDB table: `nep-anchortag-cafe-production-data`.
+
+This is the current production target. The notes below also document the original NEP test deployment and its migration history. That older deployment is separate from AnchorTag. Always verify the account and use the AnchorTag profile for current production releases.
 
 ## Design and cost
 

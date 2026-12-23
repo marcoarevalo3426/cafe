@@ -1,3 +1,4 @@
+import { APP_NAME } from "../src/brand";
 import {
   createCipheriv,
   createDecipheriv,
@@ -314,7 +315,9 @@ export class SquarePayments {
             line_items: [
               {
                 name:
-                  c.type === "order" ? "NEP Cafe order" : "NEP Cafe vouchers",
+                  c.type === "order"
+                    ? `${APP_NAME} order`
+                    : `${APP_NAME} vouchers`,
                 quantity: "1",
                 base_price_money: {
                   amount: c.amount,

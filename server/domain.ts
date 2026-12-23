@@ -33,6 +33,13 @@ import {
   type AdminLogReport,
   type ErrorLog,
 } from "../src/admin-reports";
+import {
+  categorizeErrorLog,
+  errorLogCategory,
+  isErrorLogCategory,
+  type ErrorLogCategory,
+  type AdminErrorLogList,
+} from "../src/error-logs";
 import { nextOrderNumber } from "./order-numbers";
 import {
   purchaseReceipt,
@@ -299,8 +306,16 @@ export class Domain {
       attempts: 0,
     } as Job);
   }
-  async log(message: string) {
-    await this.db.put("logs", { id: id(), message, createdAt: Date.now() });
+  async log(
+    message: string,
+    category: ErrorLogCategory = errorLogCategory({ message }),
+  ) {
+    await this.db.put("logs", {
+      id: id(),
+      message,
+      category,
+      createdAt: Date.now(),
+    });
   }
   private async queueReceipt(
     to: string,
@@ -740,6 +755,7 @@ export class Domain {
       }
       await this.log(
         `Account password reset by ${admin.id} for account ${userId}.`,
+        "accounts",
       );
       return { ok: true };
     });
@@ -2451,14 +2467,54 @@ export class Domain {
       user,
       body,
     );
+    const category = this.adminLogCategory(body.category);
     return this.db.atomic(async () => ({
       startDate,
       endDate,
       rows: (await this.db.list<ErrorLog>("logs"))
         .filter((row) => row.createdAt >= start && row.createdAt < endExclusive)
         .sort((a, b) => b.createdAt - a.createdAt)
-        .map(({ id, message, createdAt }) => ({ id, message, createdAt })),
+        .map(categorizeErrorLog)
+        .filter((row) => !category || row.category === category),
     }));
+  }
+  private adminLogCategory(value: unknown): ErrorLogCategory | undefined {
+    assert(
+      value === undefined || value === "" || isErrorLogCategory(value),
+      "Choose an error category from the list.",
+    );
+    return value === "" ? undefined : (value as ErrorLogCategory | undefined);
+  }
+  async adminErrorLogs(
+    user: User,
+    rawCategory?: unknown,
+  ): Promise<AdminErrorLogList> {
+    this.require(user, ["admin"]);
+    const category = this.adminLogCategory(rawCategory);
+    return this.db.atomic(async () => {
+      const all = await this.db.list<ErrorLog>("logs");
+      const matching = all
+        .map(categorizeErrorLog)
+        .filter((row) => !category || row.category === category)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      return {
+        rows: matching.slice(0, ADMIN_LOG_LIMIT),
+        total: all.length,
+        matching: matching.length,
+      };
+    });
+  }
+  async deleteAllErrorLogs(user: User, body: any) {
+    this.require(user, ["admin"]);
+    assert(
+      body?.confirm === true,
+      "Confirm that you want to delete all error logs.",
+    );
+    return this.db.atomic(async () => {
+      const logs = await this.db.list<ErrorLog>("logs");
+      for (const log of logs) await this.db.delete("logs", log.id);
+      return { deleted: logs.length };
+    });
   }
   async sendFeedback(user: User, body: any) {
     this.require(user, ["customer", "owner"]);
@@ -2623,9 +2679,10 @@ export class Domain {
               ...u,
               stripeCustomer: undefined,
             })),
-            logs: (await this.db.list<any>("logs"))
+            logs: (await this.db.list<ErrorLog>("logs"))
               .sort((a, b) => b.createdAt - a.createdAt)
-              .slice(0, ADMIN_LOG_LIMIT),
+              .slice(0, ADMIN_LOG_LIMIT)
+              .map(categorizeErrorLog),
             settings,
             builds: await this.db.list("builds"),
           }

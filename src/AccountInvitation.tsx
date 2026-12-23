@@ -2,7 +2,9 @@ import React, { useState } from "react";
 import { Box, Copy, Small, Field, ErrorText, Btn, Link } from "./ui";
 import { useApp } from "./context";
 import { api, setSession } from "./api";
-import { passwordValid, PASSWORD_HELP } from "./password-policy";
+import { passwordValid } from "./password-policy";
+const ACCOUNT_PASSWORD_HELP =
+  "Use 7–20 characters, including at least one number and one special character";
 export default function AccountInvitation({
   heading = "Unlock more features",
 }: {
@@ -15,7 +17,8 @@ export default function AccountInvitation({
   const [saving, setSaving] = useState(false);
   async function createAccount() {
     setError("");
-    if (!passwordValid(password)) return setError(PASSWORD_HELP);
+    if (!passwordValid(password) || password.length > 20)
+      return setError(ACCOUNT_PASSWORD_HELP);
     if (password !== confirmPassword)
       return setError("The passwords do not match.");
     setSaving(true);
@@ -48,26 +51,22 @@ export default function AccountInvitation({
         vouchers, and enjoy free coffee offers. Your order has already been
         placed.
       </Copy>
-      <Small>
-        Set a password for {data.guestEmail}. Your order will be added to your
-        account.
-      </Small>
       <Field
         label="Create a password"
         value={password}
         onChange={setPassword}
         secureTextEntry
         autoComplete="new-password"
-        maxLength={128}
+        maxLength={20}
       />
-      <Small>{PASSWORD_HELP}</Small>
+      <Small>{ACCOUNT_PASSWORD_HELP}</Small>
       <Field
         label="Confirm password"
         value={confirmPassword}
         onChange={setConfirmPassword}
         secureTextEntry
         autoComplete="new-password"
-        maxLength={128}
+        maxLength={20}
       />
       {!!error && <ErrorText>{error}</ErrorText>}
       <Btn disabled={saving} onPress={() => void createAccount()}>

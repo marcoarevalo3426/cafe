@@ -25,6 +25,7 @@ import { SquarePayments } from "./square";
 import { squarePage, squareClientScript } from "./square-page";
 import { saveTestingCard, testingCards } from "./testing-cards";
 import type { User, Store, Voucher, SavedCard } from "../src/types";
+import { requestErrorCategory } from "../src/error-logs";
 export function createApp(
   d: Domain,
   {
@@ -556,6 +557,12 @@ export function createApp(
   });
   app.post("/api/admin/reports/error-logs", auth, async (req, res) => {
     res.json(await d.adminErrorLogReport(res.locals.user, req.body));
+  });
+  app.get("/api/admin/error-logs", auth, async (req, res) => {
+    res.json(await d.adminErrorLogs(res.locals.user, req.query.category));
+  });
+  app.post("/api/admin/error-logs/delete-all", auth, async (req, res) => {
+    res.json(await d.deleteAllErrorLogs(res.locals.user, req.body));
   });
   app.post("/api/feedback", auth, async (req, res) => {
     await d.sendFeedback(res.locals.user, req.body);
@@ -1306,10 +1313,13 @@ export function createApp(
       return res.status(404).json({ error: "Not found." });
     res.sendFile(resolve("dist/index.html"));
   });
-  app.use(async (err: any, _req: any, res: any, _next: any) => {
+  app.use(async (err: any, req: express.Request, res: any, _next: any) => {
     if (!(err instanceof AppError))
       try {
-        await d.log(`Request failed: ${err?.type ?? err?.name ?? "Error"}`);
+        await d.log(
+          `Request failed: ${err?.type ?? err?.name ?? "Error"}`,
+          requestErrorCategory(req.path),
+        );
       } catch {
         /* Database errors must still receive a JSON response. */
       }
