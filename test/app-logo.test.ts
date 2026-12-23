@@ -4,6 +4,7 @@ import { Database } from "./support/database";
 import { Domain } from "../server/domain";
 import { createApp } from "../server/app";
 import type { Store, User } from "../src/types";
+import { APP_LOGO } from "../src/brand-logo";
 
 const logo =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XWVYAAAAASUVORK5CYII=";
@@ -44,7 +45,7 @@ test("Admin saves a default logo for signed-in accounts without changing owner c
   assert.equal(response.status, 200);
   for (const user of [customer, owner, admin])
     assert.equal((await d.bootstrap(user)).appLogo, logo);
-  assert.equal((await d.bootstrap(null)).appLogo, undefined);
+  assert.equal((await d.bootstrap(null)).appLogo, logo);
   assert.deepEqual(await db.get("stores", store.id), {
     ...store,
     logo: ownLogo,
@@ -52,7 +53,7 @@ test("Admin saves a default logo for signed-in accounts without changing owner c
   assert.equal((await d.bootstrap(customer)).settings, undefined);
 });
 
-test("logo and subscription edits preserve each other's saved settings, and Admin can remove the default logo", async (t) => {
+test("logo and subscription edits preserve each other's saved settings, and removing an override restores the app logo", async (t) => {
   const { db, d, customer, post } = await setup(t);
   assert.equal((await post({ action: "settings", price: 4500 })).status, 200);
   assert.equal((await post({ action: "branding", logo })).status, 200);
@@ -66,7 +67,16 @@ test("logo and subscription edits preserve each other's saved settings, and Admi
   settings = (await db.get<any>("settings", "global"))!;
   assert.equal(settings.subscriptionPrice, 5000);
   assert.equal(settings.defaultLogo, "");
-  assert.equal((await d.bootstrap(customer)).appLogo, "");
+  assert.equal((await d.bootstrap(customer)).appLogo, APP_LOGO);
+});
+
+test("the selected rebrand replaces legacy app branding without overwriting cafe logos or settings", async (t) => {
+  const { db, d, customer } = await setup(t);
+  const legacy = { id: "global", defaultLogo: logo, subscriptionPrice: 4500 };
+  await db.put("settings", legacy);
+  assert.equal((await d.bootstrap(null)).appLogo, APP_LOGO);
+  assert.equal((await d.bootstrap(customer)).appLogo, APP_LOGO);
+  assert.deepEqual(await db.get("settings", "global"), legacy);
 });
 
 test("only Admin can change the default app logo", async (t) => {

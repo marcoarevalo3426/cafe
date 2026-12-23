@@ -30,7 +30,7 @@ export function monitoringAlarmEmail(
   return {
     id: event.id,
     to: ALERT_EMAIL,
-    subject: "My Cafe alert: AWS service anomaly",
+    subject: "My Local Cafe alert: AWS service anomaly",
     message: `An AWS monitoring alarm entered ALARM state.\n\nAlarm: ${name}\nTime: ${String(event.detail.state.timestamp ?? event.time ?? "").slice(0, 80)}\nAccount: ${account}\nRegion: ${region}\n\nReview the Admin AWS tab and CloudWatch. This emergency alert is independent of the app database.`,
   };
 }

@@ -5,6 +5,9 @@ import { Copy, Card, Btn, Field, ErrorText, Small, Link } from "./ui";
 import { api, setSession } from "./api";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
+import AppLogo from "./AppLogo";
+import { APP_NAME } from "./brand";
+import { APP_LOGO } from "./brand-logo";
 export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
   const { data, refresh, nav, run, setStoreId, logout } = useApp();
   const [stage, setStage] = useState<"email" | "role">(
@@ -48,7 +51,7 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
           ? "Orders"
           : result.user.role === "admin"
             ? "Management"
-            : "My Cafe",
+            : "My Local Cafe",
       );
   }
   async function role(role: Role) {
@@ -61,7 +64,7 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
           ? "Management"
           : role === "owner"
             ? "Orders"
-            : "My Cafe",
+            : "My Local Cafe",
       );
     });
   }
@@ -79,11 +82,14 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
       <Card style={{ width: 320, maxWidth: "100%", gap: 24 }}>
         {stage === "email" ? (
           <>
-            <Copy
-              style={{ fontSize: 20, fontWeight: "700", textAlign: "center" }}
-            >
-              {adminOnly ? "My Cafe Admin" : "My Cafe"}
-            </Copy>
+            <View style={{ alignItems: "center" }}>
+              <AppLogo
+                uri={data.appLogo || APP_LOGO}
+                label={`${APP_NAME} logo`}
+                maxWidth={96}
+                maxHeight={96}
+              />
+            </View>
             <Field
               label="Email"
               value={email}
@@ -143,7 +149,7 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
         <View
           style={{ position: "absolute", bottom: 24, alignItems: "center" }}
         >
-          <Link onPress={() => nav("My Cafe")}>Browse cafes</Link>
+          <Link onPress={() => nav("My Local Cafe")}>Browse cafes</Link>
           {data.demo && (
             <Small>Development demo · email delivery is simulated</Small>
           )}

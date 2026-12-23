@@ -38,12 +38,12 @@ assert(
 );
 assert(
   (await readFile("dist/index.html", "utf8")).includes(
-    "<title>My Cafe</title>",
+    "<title>My Local Cafe</title>",
   ),
 );
 assert(
   (await readFile("dist-admin/index.html", "utf8")).includes(
-    "<title>My Cafe Admin</title>",
+    "<title>My Local Cafe Admin</title>",
   ),
 );
 console.log(

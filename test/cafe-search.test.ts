@@ -48,9 +48,9 @@ test("cafe search includes all cafes and suburbs, sorts mapped cafes by distance
   assert.deepEqual(searchCafes(stores, "missing"), []);
 });
 test("customer navigation keeps Vouchers accessible without credit and moves Buy Vouchers off the customer and owner side menus", () => {
-  assert.equal(homePage({ user: null }), "My Cafe");
+  assert.equal(homePage({ user: null }), "My Local Cafe");
   assert.deepEqual(navigationItems({ user: null, vouchers: [] }), [
-    "My Cafe",
+    "My Local Cafe",
     "Buy Vouchers",
   ]);
   for (const role of ["owner", "customer"] as const) {

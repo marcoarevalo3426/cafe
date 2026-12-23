@@ -366,7 +366,7 @@ test("recovery emails escape user text, include an app sign-in link, and keep th
   assert.ok(mail.html.includes("&lt;img src=x&gt;"));
   assert.ok(!mail.html.includes("<img src=x>"));
   assert.ok(!mail.signInUrl.includes("1234567"));
-  assert.match(mail.html, /Sign in to My Cafe/);
+  assert.match(mail.html, /Sign in to My Local Cafe/);
   assert.throws(() =>
     passwordRecoveryEmail({
       name: "",

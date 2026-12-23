@@ -92,13 +92,14 @@ export default function BusinessRegistration() {
         title="Thank you for registering"
         onClose={() => {
           setRegistered(null);
-          nav("My Cafe");
+          nav("My Local Cafe");
         }}
       >
         <Copy>
-          Thank you for registering {shopName}. Please check {registered?.email}{" "}
-          and click the verification link before signing in. Your email includes
-          a temporary password.
+          Thank you for registering {shopName} with My Local Cafe. We've sent a
+          confirmation email to {registered?.email}. Activate your email address
+          using the link before signing in. The email includes your business
+          details and temporary password.
         </Copy>
         <Small>
           Check your junk or spam folder if the email is not in your inbox.
@@ -140,7 +141,7 @@ export function BusinessVerification({ token }: { token: string }) {
   const pending = useRef<Promise<{ email: string }> | null>(null);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
-  const [seconds, setSeconds] = useState(5);
+  const [seconds, setSeconds] = useState(10);
   useEffect(() => {
     let active = true;
     pending.current ??= api("/business/verify", { token });
@@ -175,11 +176,14 @@ export function BusinessVerification({ token }: { token: string }) {
             {email} is verified. You can now sign in using the temporary
             password sent to your email.
           </Copy>
-          <Small accessibilityLiveRegion="polite">
+          <Btn onPress={() => nav("Sign up")}>Sign in now</Btn>
+          <Small
+            accessibilityLiveRegion="polite"
+            style={{ textAlign: "center" }}
+          >
             Taking you to the Sign in page in {seconds}{" "}
             {seconds === 1 ? "second" : "seconds"}.
           </Small>
-          <Btn onPress={() => nav("Sign up")}>Sign in now</Btn>
         </>
       ) : error ? (
         <>

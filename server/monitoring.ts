@@ -96,11 +96,11 @@ export class Monitoring {
         title,
         summary,
       });
-      const message = `My Cafe monitoring alert\n\n${title}\n${summary}\nTime: ${new Date().toISOString()}\n\nReview the Admin portal Reports or AWS tab. This alert does not change accounts, orders or payments.`;
+      const message = `My Local Cafe monitoring alert\n\n${title}\n${summary}\nTime: ${new Date().toISOString()}\n\nReview the Admin portal Reports or AWS tab. This alert does not change accounts, orders or payments.`;
       await this.domain.queue(
         "email",
         ALERT_EMAIL,
-        `My Cafe alert: ${title}`,
+        `My Local Cafe alert: ${title}`,
         message,
         { kind: "monitoring-alert", category },
       );

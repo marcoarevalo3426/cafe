@@ -1131,7 +1131,7 @@ export function Success() {
           </Small>
         </Box>
       )}
-      <Btn onPress={() => nav("My Cafe")}>Back to My Cafe</Btn>
+      <Btn onPress={() => nav("My Local Cafe")}>Back to My Local Cafe</Btn>
       {data.user ? (
         <Btn outline onPress={() => nav("Order history")}>
           Order history
@@ -1170,7 +1170,7 @@ export function AccountCreated() {
         Sign in with {data.user?.email} and your new password next time.
       </Small>
       <Box style={{ width: "100%", gap: 12 }}>
-        <Btn onPress={() => nav("My Cafe")}>Explore cafes</Btn>
+        <Btn onPress={() => nav("My Local Cafe")}>Explore cafes</Btn>
         <Btn outline onPress={() => nav("Buy Vouchers")}>
           Buy Vouchers
         </Btn>

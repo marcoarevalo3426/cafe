@@ -18,6 +18,8 @@ import Admin from "./Admin";
 import { Profile, Settings, PaymentMethods } from "./Account";
 import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
 import AppLogo from "./AppLogo";
+import { APP_LOGO } from "./brand-logo";
+import { APP_NAME, ADMIN_APP_NAME } from "./brand";
 import { Btn, Copy, Dialog, Heading, Row } from "./ui";
 
 const empty: Bootstrap = {
@@ -196,8 +198,14 @@ export default function AdminApp() {
               gap: 16,
             }}
           >
+            <AppLogo
+              uri={APP_LOGO}
+              label={`${APP_NAME} logo`}
+              maxWidth={112}
+              maxHeight={112}
+            />
             <ActivityIndicator color="#000" />
-            <Copy>Loading My Cafe Admin</Copy>
+            <Copy>Loading {ADMIN_APP_NAME}</Copy>
           </View>
         ) : !data.user ? (
           <Auth adminOnly />
@@ -211,10 +219,13 @@ export default function AdminApp() {
                 borderColor: "#ddd",
               }}
             >
-              {!!data.appLogo && (
-                <AppLogo uri={data.appLogo} label="App logo" maxWidth={180} />
-              )}
-              <Heading>My Cafe Admin</Heading>
+              <AppLogo
+                uri={data.appLogo || APP_LOGO}
+                label={`${APP_NAME} logo`}
+                maxWidth={80}
+                maxHeight={80}
+              />
+              <Heading>{ADMIN_APP_NAME}</Heading>
               <Row style={{ flexWrap: "wrap" }}>
                 {pages.map((item) => (
                   <Btn
@@ -247,7 +258,7 @@ export default function AdminApp() {
         )}
         <Dialog
           visible={!!message}
-          title="My Cafe Admin"
+          title={ADMIN_APP_NAME}
           onClose={() => setMessage("")}
         >
           <Copy>{message}</Copy>

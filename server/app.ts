@@ -1,4 +1,5 @@
 import express from "express";
+import { BRAND_IDENTITY } from "../src/brand-logo";
 import { actorContext, actorFor } from "./monitoring";
 import { AwsMonitoring } from "./aws-monitoring";
 import { ALERT_EMAIL } from "../src/monitoring";
@@ -1212,6 +1213,7 @@ export function createApp(
             ...current,
             id: "global",
             defaultLogo: b.logo,
+            brandIdentity: BRAND_IDENTITY,
           });
           return { ok: true };
         }

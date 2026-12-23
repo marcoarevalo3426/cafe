@@ -44,7 +44,7 @@ const guides = [
           "Payments: configure Square through Modify payment integration, then activate online payments. Card, Apple Pay and Google Pay availability depends on your setup and the customer's device and account.",
           "Rewards: show or hide coffee rewards on your cafe menu and choose a target from 1 to 10 coffees. The default is buy 5 coffees, get 1 free. Save coffee rewards after making changes.",
           "Reports: view the order-trend graph above Order reports. Choose a date range of up to 12 months and switch between daily and monthly counts and averages. Use Update graph after changing dates. The Customer activity table shows new and returning purchasers, guest account conversions and Order again uses. Filter by this month, the last 3 or 6 months, or year to date. Guest conversions and Order again tracking begin with this update. Generate a detailed report to view it on a separate page, or download it as CSV. Report dates and daily totals use your cafe’s local timezone, detected from its shop address.",
-          "Promote: switch between iOS and Android test QR codes. Download flyer (PDF) creates a one-page flyer with both codes that you can print or attach to an email. Until the native apps are listed, both test codes open the My Cafe website.",
+          "Promote: switch between iOS and Android test QR codes. Download flyer (PDF) creates a one-page flyer with both codes that you can print or attach to an email. Until the native apps are listed, both test codes open the My Local Cafe website.",
           "Notifications: manage order notifications and announcements, save your preferences, and check for app updates. Mobile push alerts also need device permission and notification setup.",
           "Currency: choose a supported currency before your cafe has orders, vouchers or checkout history. Deactivate online payments before changing it. Existing purchases and balances are not converted to another currency.",
         ],
@@ -57,8 +57,8 @@ const guides = [
       {
         title: "Orders",
         steps: [
-          "Find a cafe on My Cafe using search. Allow location access if you want nearby cafes to be prioritised, then choose a cafe and browse its menu. You can place an order as a guest.",
-          "Your customer account works across cafes. Return to My Cafe and choose another cafe to order there using the same sign-in. Switching cafes clears the current cart so an order contains items from one cafe. Vouchers and coffee rewards remain specific to each cafe.",
+          "Find a cafe on My Local Cafe using search. Allow location access if you want nearby cafes to be prioritised, then choose a cafe and browse its menu. You can place an order as a guest.",
+          "Your customer account works across cafes. Return to My Local Cafe and choose another cafe to order there using the same sign-in. Switching cafes clears the current cart so an order contains items from one cafe. Vouchers and coffee rewards remain specific to each cafe.",
           "Review View cart before paying. Tap an item name or its arrow to edit it. Use + and − to adjust quantity; reducing it to zero removes the item. Enter a collection name using letters and spaces, up to 20 characters, and provide an email for your receipt when requested.",
           "Choose an available payment method and complete checkout. Card payments open secure checkout; Apple Pay and Google Pay require a supported device and cafe payment setup. Enter and verify a voucher code to make its balance available, then select Voucher to apply it. If the balance is insufficient, the cart shows the card amount still to pay.",
           "Wait for confirmation that your order has been placed, then collect it from your selected cafe. Sign in to use Order history and Order again. If you check out as a guest, you can create an account after confirmation to keep your purchase history and eligible coffee stamps.",

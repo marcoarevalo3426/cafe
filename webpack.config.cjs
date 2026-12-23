@@ -53,7 +53,7 @@ module.exports = (env = {}, argv) => {
       new HtmlWebpackPlugin({
         template: "public/index.html",
         basePath: basePath + "/",
-        appTitle: admin ? "My Cafe Admin" : "My Cafe",
+        appTitle: admin ? "My Local Cafe Admin" : "My Local Cafe",
       }),
       new webpack.DefinePlugin({
         "process.env.CAFE_APP_SURFACE": JSON.stringify(

@@ -58,8 +58,8 @@ export async function buildPromotionFlyer(appUrl: string) {
     await import("pdf-lib");
   const doc = await PDFDocument.create();
   doc.setTitle(PROMOTION_TITLE);
-  doc.setAuthor("My Cafe");
-  doc.setSubject("Test iOS and Android QR codes - My Cafe web preview");
+  doc.setAuthor("My Local Cafe");
+  doc.setSubject("Test iOS and Android QR codes - My Local Cafe web preview");
   const width = 595.28,
     height = 841.89;
   const page = doc.addPage([width, height]);
@@ -96,14 +96,14 @@ export async function buildPromotionFlyer(appUrl: string) {
     );
   };
   page.drawRectangle({ x: 0, y: 0, width, height, color: white });
-  text("MY CAFE", 48, 784, 13, true);
+  text("MY LOCAL CAFE", 48, 784, 13, true);
   page.drawLine({
     start: { x: 48, y: 765 },
     end: { x: width - 48, y: 765 },
     thickness: 1,
     color: black,
   });
-  text("Download My Cafe", 48, 700, 36, true);
+  text("Download My Local Cafe", 48, 700, 36, true);
   text("app to skip the line", 48, 655, 36, true);
   text("Your next coffee is only a scan away.", 48, 616, 14, false, muted);
   page.drawRectangle({ x: 48, y: 564, width: 207, height: 26, color: black });
@@ -167,7 +167,12 @@ export async function buildPromotionFlyer(appUrl: string) {
     page.node.addAnnot(doc.context.register(link));
     centered("Scan with your camera", center, 267, 10, false, muted);
   }
-  centered("These are test links to the My Cafe website.", width / 2, 218, 11);
+  centered(
+    "These are test links to the My Local Cafe website.",
+    width / 2,
+    218,
+    11,
+  );
   centered(
     "App Store and Google Play downloads are not available yet.",
     width / 2,

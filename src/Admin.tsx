@@ -20,6 +20,7 @@ import { money, type User, type Store } from "./types";
 import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
 import AppLogo from "./AppLogo";
+import { APP_LOGO } from "./brand-logo";
 import { AdminFeedback, AdminErrorLogs } from "./AdminReports";
 import { ManagementReports, AwsManagement } from "./AdminMonitoring";
 import {
@@ -418,8 +419,10 @@ export default function Admin() {
           >
             Upload default logo
           </Btn>
-          {!!defaultLogo && (
-            <Link onPress={() => setDefaultLogo("")}>Remove logo</Link>
+          {!!defaultLogo && defaultLogo !== APP_LOGO && (
+            <Link onPress={() => setDefaultLogo(APP_LOGO)}>
+              Use My Local Cafe logo
+            </Link>
           )}
           <Btn
             onPress={() =>

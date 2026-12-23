@@ -58,7 +58,9 @@ export default function Promote({
   return (
     <Box style={{ gap: 24 }}>
       <Box style={{ gap: 12 }}>
-        <Copy style={{ fontSize: 20, fontWeight: "700" }}>Promote My Cafe</Copy>
+        <Copy style={{ fontSize: 20, fontWeight: "700" }}>
+          Promote My Local Cafe
+        </Copy>
         <Copy>
           Help customers order ahead. Share a QR code or download a flyer to
           print or attach to an email.
@@ -107,7 +109,7 @@ export default function Promote({
             </Copy>
             <Image
               source={{ uri: code.qrCode }}
-              accessibilityLabel={`${code.label} test QR code for My Cafe`}
+              accessibilityLabel={`${code.label} test QR code for My Local Cafe`}
               resizeMode="contain"
               style={{
                 width: 240,
@@ -117,7 +119,7 @@ export default function Promote({
               }}
             />
             <Small style={{ textAlign: "center" }}>
-              Scan with your phone's camera to open My Cafe online.
+              Scan with your phone's camera to open My Local Cafe online.
             </Small>
             <Btn outline onPress={() => void run(() => externalLink(code.url))}>
               Open test link
@@ -134,8 +136,8 @@ export default function Promote({
         >
           <Copy style={{ fontWeight: "700", fontSize: 14 }}>Test QR codes</Copy>
           <Small>
-            Both codes open the My Cafe website for now. App Store and Google
-            Play downloads are not available yet.
+            Both codes open the My Local Cafe website for now. App Store and
+            Google Play downloads are not available yet.
           </Small>
         </Box>
       </Box>

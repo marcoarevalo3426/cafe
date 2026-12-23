@@ -1091,7 +1091,7 @@ export function VoucherConfirmation() {
           Check payment status
         </Btn>
       )}
-      <Btn onPress={() => nav("My Cafe")}>Back to cafes</Btn>
+      <Btn onPress={() => nav("My Local Cafe")}>Back to cafes</Btn>
       {data.user && (
         <Btn outline onPress={() => nav("Vouchers")}>
           View my vouchers

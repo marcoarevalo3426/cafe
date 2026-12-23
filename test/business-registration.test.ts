@@ -12,6 +12,11 @@ import { passwordValid } from "../src/password-policy";
 import { processJobs } from "../server/integrations";
 import { createApp } from "../server/app";
 import type { User, Store } from "../src/types";
+import { APP_NAME } from "../src/brand";
+import {
+  accountAccessEmail,
+  accountLinks,
+} from "../server/account-access-email";
 
 const business = {
   shopName: "A & B <Cafe>",
@@ -89,8 +94,20 @@ test("business registration creates a pending cafe and owner, emails credentials
     (j) => j.data?.kind === "business-registration",
   )!;
   assert.equal(mail.to, user.email);
+  assert.equal(mail.subject, `Thank you for registering with ${APP_NAME}`);
   assert.ok(mail.message.includes(result.temporaryPassword));
   assert.ok(mail.message.includes(result.verificationUrl));
+  assert.ok(mail.message.includes(`Shop name: ${business.shopName}`));
+  assert.ok(mail.message.includes(`Shop address: ${business.address}`));
+  assert.ok(mail.message.includes(`Owner name: ${business.ownerName}`));
+  assert.ok(mail.message.includes(`Email address: ${user.email}`));
+  assert.ok(mail.html?.includes("Activate email address"));
+  assert.ok(mail.html?.includes("before you can sign in"));
+  assert.ok(mail.html?.includes("A &amp; B &lt;Cafe&gt;"));
+  assert.ok(mail.html?.includes(business.address));
+  assert.equal(mail.attachments?.length, 1);
+  assert.equal(mail.attachments?.[0].cid, "my-local-cafe-logo");
+  assert.ok(mail.html?.includes(`cid:${mail.attachments![0].cid}`));
   assert.ok(
     mail.html?.includes("New &lt;Owner&gt;") &&
       !mail.html?.includes("New <Owner>"),
@@ -110,6 +127,31 @@ test("business registration creates a pending cafe and owner, emails credentials
   );
   assert.ok((await d.bootstrap(null)).stores.some((s) => s.id === store.id));
   await assert.rejects(d.verifyBusinessEmail(token), /already been used/);
+});
+
+test("business confirmation uses the configured production domain, escapes all submitted details and includes an activation-link fallback", () => {
+  const url = accountLinks("https://mylocalcafe.online/", "a".repeat(64));
+  const mail = accountAccessEmail({
+    name: 'Owner <script>alert("name")</script>',
+    email: "owner@example.invalid",
+    password: "Test7!A",
+    appUrl: "https://mylocalcafe.online/",
+    verificationUrl: url,
+    shopName: 'Cafe "One" & Two',
+    shopAddress: "12 <Market> Street\nMelbourne VIC 3000",
+  });
+  assert.equal(new URL(url).origin, "https://mylocalcafe.online");
+  assert.equal(new URL(url).search, "");
+  assert.equal(tokenFrom(url), "a".repeat(64));
+  assert.ok(!url.includes("Test7!A"));
+  assert.ok(mail.html.includes("&lt;script&gt;"));
+  assert.ok(!mail.html.includes("<script>"));
+  assert.ok(mail.html.includes("Cafe &quot;One&quot; &amp; Two"));
+  assert.ok(mail.html.includes("12 &lt;Market&gt; Street"));
+  assert.equal(mail.html.split(`href="${url}"`).length - 1, 2);
+  assert.ok(mail.html.includes("10-second countdown"));
+  assert.ok(mail.message.includes("Temporary password: Test7!A"));
+  assert.ok(mail.attachments?.[0].content);
 });
 test("registration rejects incomplete data and concurrent duplicate emails without altering existing accounts; expired or mismatched verification fails", async (t) => {
   const { db, d, owner } = await fixture(t);
@@ -266,7 +308,9 @@ test("HTTP registration never exposes temporary passwords or verification tokens
     (j) => j.data?.kind === "business-registration",
   )!;
   const password = /Temporary password: (\S+)/.exec(mail.message)![1];
-  const verificationUrl = /Verify email address: (\S+)/.exec(mail.message)![1];
+  const verificationUrl = /Activate email address: (\S+)/.exec(
+    mail.message,
+  )![1];
   assert.equal(
     (await post("/auth/request", { email: result.email, password })).status,
     403,
@@ -312,7 +356,7 @@ test("resetting an unverified business replaces its link and password without by
   assert.ok(jobs.find((j) => j.sentAt)?.message.includes("Superseded"));
   const latest = jobs.find((j) => !j.sentAt)!;
   const password = /Temporary password: (\S+)/.exec(latest.message)![1];
-  const url = /Verify email address: (\S+)/.exec(latest.message)![1];
+  const url = /Activate email address: (\S+)/.exec(latest.message)![1];
   await assert.rejects(
     d.verifyBusinessEmail(tokenFrom(first.verificationUrl)),
     /invalid/,

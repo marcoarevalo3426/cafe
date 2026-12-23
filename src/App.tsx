@@ -69,6 +69,7 @@ import { APP_NAME, APP_LOADING_TEXT } from "./brand";
 import { reorderCart } from "./reorder";
 import { orderAge } from "./order-age";
 import AppLogo from "./AppLogo";
+import { APP_LOGO } from "./brand-logo";
 import CartIcon from "./CartIcon";
 import OrderReadyNotification from "./OrderReadyNotification";
 const initial: Bootstrap = {
@@ -85,7 +86,7 @@ const initial: Bootstrap = {
 export default function App() {
   const [data, setData] = useState(initial),
     [businessToken, setBusinessToken] = useState(""),
-    [page, setPage] = useState("My Cafe"),
+    [page, setPage] = useState("My Local Cafe"),
     [loading, setLoading] = useState(true),
     [fatal, setFatal] = useState(""),
     [busy, setBusy] = useState(false),
@@ -195,7 +196,7 @@ export default function App() {
     setSelectedItem(null);
     stack.current = [];
     await refresh();
-    setPage("My Cafe");
+    setPage("My Local Cafe");
     setDrawer(false);
   }, [refresh]);
   const start = useCallback(async () => {
@@ -341,18 +342,19 @@ export default function App() {
       );
   }
   const owner = data.user?.role === "owner";
-  const headerLogo = owner
-    ? data.stores.find((store) => store.id === data.user?.storeId)?.logo ||
-      data.appLogo
-    : data.appLogo;
+  const cafeLogo = owner
+    ? data.stores.find((store) => store.id === data.user?.storeId)?.logo
+    : undefined;
+  const headerLogo = cafeLogo || data.appLogo || APP_LOGO;
+  const headerLogoHeight = cafeLogo ? 30 : 56;
   const menu = navigationItems(data);
   function reviewVoucherPurchase(purchase: PendingVoucherPurchase) {
     setSelectedVoucherPurchase(purchase);
     nav("Review voucher order");
   }
   const title =
-    page === "My Cafe"
-      ? "My Cafe"
+    page === "My Local Cafe"
+      ? "My Local Cafe"
       : page === "Buy Vouchers" ||
           (page === "Generate vouchers" && data.user?.role === "customer")
         ? "Buy Vouchers"
@@ -548,7 +550,7 @@ export default function App() {
         );
       break;
     }
-    case "My Cafe":
+    case "My Local Cafe":
       content = <MyCafe />;
       break;
     case "Cafe menu":
@@ -608,6 +610,12 @@ export default function App() {
               gap: 16,
             }}
           >
+            <AppLogo
+              uri={APP_LOGO}
+              label={`${APP_NAME} logo`}
+              maxWidth={112}
+              maxHeight={112}
+            />
             <ActivityIndicator color="#2c2c2c" size="large" />
             <Copy>{APP_LOADING_TEXT}</Copy>
           </View>
@@ -722,7 +730,7 @@ export default function App() {
                     style={{ position: "absolute", bottom: 0, left: 0 }}
                   />
                 )}
-                {!!data.user && !!headerLogo && (
+                {!!headerLogo && (
                   <View
                     pointerEvents="none"
                     style={{
@@ -730,15 +738,16 @@ export default function App() {
                       bottom: 54,
                       left: cart.length > 0 ? 110 : 90,
                       right: cart.length > 0 ? 110 : 90,
-                      height: 30,
+                      height: headerLogoHeight,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
                     <AppLogo
                       uri={headerLogo}
-                      label={owner ? "Cafe logo" : "App logo"}
+                      label={cafeLogo ? "Cafe logo" : `${APP_NAME} logo`}
                       maxWidth={width - (cart.length > 0 ? 220 : 180)}
+                      maxHeight={headerLogoHeight}
                     />
                   </View>
                 )}

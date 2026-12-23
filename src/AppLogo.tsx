@@ -5,10 +5,12 @@ export default function AppLogo({
   uri,
   label,
   maxWidth,
+  maxHeight = 30,
 }: {
   uri?: string;
   label: string;
   maxWidth: number;
+  maxHeight?: number;
 }) {
   const [size, setSize] = useState<{
     uri: string;
@@ -34,7 +36,7 @@ export default function AppLogo({
   if (!uri || size?.uri !== uri) return null;
   const scale = Math.min(
     1,
-    30 / size.height,
+    maxHeight / size.height,
     Math.max(1, maxWidth) / size.width,
   );
   return (
@@ -46,7 +48,7 @@ export default function AppLogo({
       style={{
         width: size.width * scale,
         height: size.height * scale,
-        maxHeight: 30,
+        maxHeight,
       }}
     />
   );

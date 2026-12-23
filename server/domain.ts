@@ -1,4 +1,5 @@
 import { passwordRecoveryEmail } from "./password-recovery-email";
+import { defaultAppLogo } from "../src/brand-logo";
 import { Monitoring, AuditedStorage } from "./monitoring";
 import {
   PASSWORD_RECOVERY_MESSAGE,
@@ -652,6 +653,7 @@ export class Domain {
       appUrl,
       verificationUrl,
       shopName: store?.name,
+      shopAddress: store?.address,
     });
     await this.queue(
       "email",
@@ -660,6 +662,7 @@ export class Domain {
       mail.message,
       { kind: "business-registration", sensitive: "true" },
       mail.html,
+      mail.attachments,
     );
     return { verificationUrl, temporaryPassword: password };
   }
@@ -1161,7 +1164,7 @@ export class Domain {
         const store: Store = {
           id: id(),
           ownerId: user.id,
-          name: "My Cafe",
+          name: "My Local Cafe",
           address: "",
           phone: "",
           currency: "AUD",
@@ -2656,9 +2659,16 @@ export class Domain {
             : undefined,
       })),
     );
+    const settings = (await this.db.get<{
+      subscriptionPrice: number;
+      defaultLogo?: string;
+      brandIdentity?: string;
+    }>("settings", "global")) ?? { subscriptionPrice: 2900 };
+    const appLogo = defaultAppLogo(settings);
     if (!user)
       return {
         user: null,
+        appLogo,
         stores,
         menu: await this.db.list<MenuItem>("menu"),
         orders: [],
@@ -2668,10 +2678,6 @@ export class Domain {
       };
     const owner = user.role === "owner";
     const admin = user.role === "admin";
-    const settings = (await this.db.get<{
-      subscriptionPrice: number;
-      defaultLogo?: string;
-    }>("settings", "global")) ?? { subscriptionPrice: 2900 };
     return {
       user: { ...user, stripeCustomer: undefined },
       ...(user.role === "customer"
@@ -2681,7 +2687,7 @@ export class Domain {
             ),
           }
         : {}),
-      appLogo: settings.defaultLogo ?? "",
+      appLogo,
       ...(admin || owner ? { feedback: await this.feedbackInbox(user) } : {}),
       stores,
       menu: (await this.db.list<MenuItem>("menu")).filter(
