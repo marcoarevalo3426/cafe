@@ -1,0 +1,98 @@
+server/app.ts
+  s_28d8a426d303da::t_99efb4d531fe35 2,1216
+server/account-access-email.ts
+  s_28d8a426d303da::t_9b3a496313a6b7 2-3,26,33,35-41,99,101-103
+  s_28d8a426d303da::t_643ba3783ecbc2 42-55,57-94,96-98
+  s_28d8a426d303da::t_e02f76d149959a 104-113
+  s_28d8a426d303da::t_7379d33888c78e 56,95,100
+server/domain.ts
+  s_28d8a426d303da::t_8526baa3d8f705 1167
+  s_28d8a426d303da::t_99efb4d531fe35 2,2662-2667,2671,2690
+  s_28d8a426d303da::t_643ba3783ecbc2 656,665
+src/brand-logo.ts
+  s_28d8a426d303da::t_27a457ae590fb5 3-10
+  s_28d8a426d303da::t_8526baa3d8f705 1-2,11
+src/promotion.ts
+  s_28d8a426d303da::t_8526baa3d8f705 17
+test/app-logo.test.ts
+  s_28d8a426d303da::t_99efb4d531fe35 7,48,56,70-79
+public/design/my-local-cafe-logo.svg
+  s_28d8a426d303da::t_8526baa3d8f705 1-10
+src/Auth.tsx
+  s_28d8a426d303da::t_bd1623cb4fe12b 8,10,85,92
+  s_28d8a426d303da::t_643ba3783ecbc2 9
+  s_28d8a426d303da::t_27a457ae590fb5 86-91
+  s_28d8a426d303da::t_8526baa3d8f705 54,67,152
+src/Promote.tsx
+  s_28d8a426d303da::t_27a457ae590fb5 61-63,139-140
+  s_28d8a426d303da::t_8526baa3d8f705 112,122
+src/Vouchers.tsx
+  s_28d8a426d303da::t_8526baa3d8f705 1094
+src/HowToUse.tsx
+  s_28d8a426d303da::t_8526baa3d8f705 47,60-61
+test/password-recovery.test.ts
+  s_28d8a426d303da::t_8526baa3d8f705 369
+server/monitoring-alarm.ts
+  s_28d8a426d303da::t_8526baa3d8f705 33
+src/Admin.tsx
+  s_28d8a426d303da::t_99efb4d531fe35 23,422
+  s_28d8a426d303da::t_27a457ae590fb5 423-425
+scripts/verify-web-surfaces.mjs
+  s_28d8a426d303da::t_8526baa3d8f705 41,46
+src/Customer.tsx
+  s_28d8a426d303da::t_8526baa3d8f705 1134,1173
+src/navigation.ts
+  s_28d8a426d303da::t_8526baa3d8f705 4,9,15,25,31
+docs/BRANDING.md
+  s_28d8a426d303da::t_a0985c9ec23976 1-24
+test/cafe-search.test.ts
+  s_28d8a426d303da::t_8526baa3d8f705 51,53
+server/password-recovery-email.ts
+  s_28d8a426d303da::t_8526baa3d8f705 27-29
+src/brand.ts
+  s_28d8a426d303da::t_bd1623cb4fe12b 2-3
+  s_28d8a426d303da::t_8526baa3d8f705 1
+webpack.config.cjs
+  s_28d8a426d303da::t_8526baa3d8f705 56
+test/business-registration.test.ts
+  s_28d8a426d303da::t_a2a127bd301654 15-17,19,97,100-110,131-154
+  s_28d8a426d303da::t_e02f76d149959a 311,313,359
+  s_28d8a426d303da::t_b0ae1a52268294 18,155,312
+src/AppLogo.tsx
+  s_28d8a426d303da::t_bd1623cb4fe12b 8,13,39,51
+src/AdminApp.tsx
+  s_28d8a426d303da::t_27a457ae590fb5 201-206,222-227
+  s_28d8a426d303da::t_bd1623cb4fe12b 21-22,208,228,261
+src/BusinessRegistration.tsx
+  s_28d8a426d303da::t_643ba3783ecbc2 99-102,144,179-183
+  s_28d8a426d303da::t_8526baa3d8f705 95
+src/App.tsx
+  s_28d8a426d303da::t_8526baa3d8f705 89,199,356-357,553
+  s_28d8a426d303da::t_27a457ae590fb5 613-618
+  s_28d8a426d303da::t_bd1623cb4fe12b 72,345-349,733,741,748,750
+app.config.ts
+  s_28d8a426d303da::t_8526baa3d8f705 4
+public/index.html
+  s_28d8a426d303da::t_27a457ae590fb5 1
+server/promotion.ts
+  s_28d8a426d303da::t_27a457ae590fb5 170-175
+  s_28d8a426d303da::t_8526baa3d8f705 61-62,99,106
+server/monitoring.ts
+  s_28d8a426d303da::t_8526baa3d8f705 99,103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fd660a87f5f9c2f6d8d1d9fd9158ae43f7cfa2be",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
