@@ -90,9 +90,10 @@ function OwnerReportContent({
         startDate,
         endDate,
       });
-      if (download)
+      if (download) {
+        await api("/reports/export", {});
         await exportCSV(orderReportCSV(report), orderReportFilename(report));
-      else {
+      } else {
         setOwnerReport(report);
         nav("Order report");
       }
@@ -180,9 +181,13 @@ export default function OrderReport({ report }: { report: OwnerOrderReport }) {
       <Row style={{ flexWrap: "wrap" }}>
         <Btn
           onPress={() =>
-            void run(() =>
-              exportCSV(orderReportCSV(report), orderReportFilename(report)),
-            )
+            void run(async () => {
+              await api("/reports/export", {});
+              await exportCSV(
+                orderReportCSV(report),
+                orderReportFilename(report),
+              );
+            })
           }
         >
           Download CSV

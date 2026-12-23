@@ -20,6 +20,7 @@ const main = await sources("dist"),
 for (const filename of [
   "Admin.tsx",
   "AdminReports.tsx",
+  "AdminMonitoring.tsx",
   "AdminApp.tsx",
   "index.admin.web.tsx",
 ])

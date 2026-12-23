@@ -21,6 +21,7 @@ import { chooseFile, exportJSON } from "./platform";
 import { parseCafeImport } from "./import";
 import AppLogo from "./AppLogo";
 import { AdminFeedback, AdminErrorLogs } from "./AdminReports";
+import { ManagementReports, AwsManagement } from "./AdminMonitoring";
 import {
   isAdminAccount,
   canChangeProtectedAccountType,
@@ -88,6 +89,8 @@ export default function Admin() {
             "Announcements",
             "App builds",
             "Error logs",
+            "Reports",
+            "AWS",
           ].map((section) => (
             <Btn
               key={section}
@@ -477,6 +480,10 @@ export default function Admin() {
             </Box>
           ))}
         </>
+      ) : tab === "Reports" ? (
+        <ManagementReports />
+      ) : tab === "AWS" ? (
+        <AwsManagement />
       ) : (
         <AdminErrorLogs />
       )}

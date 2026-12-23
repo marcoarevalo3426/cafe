@@ -5,7 +5,13 @@ import { passwordValid, PASSWORD_HELP } from "./password-policy";
 import { Box, Copy, Field, Small, ErrorText, Btn } from "./ui";
 
 export default function PasswordSettings() {
-  const { run, refresh } = useApp();
+  const { data, run, refresh } = useApp();
+  const customerOrOwner =
+    data.user?.role === "customer" || data.user?.role === "owner";
+  const maximumLength = customerOrOwner ? 20 : 128;
+  const passwordHelp = customerOrOwner
+    ? "Use 7–20 characters, including at least one number and one special character."
+    : PASSWORD_HELP;
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -13,7 +19,8 @@ export default function PasswordSettings() {
   function save() {
     setError("");
     if (!currentPassword) return setError("Enter your current password.");
-    if (!passwordValid(password)) return setError(PASSWORD_HELP);
+    if (!passwordValid(password) || password.length > maximumLength)
+      return setError(passwordHelp);
     if (password !== confirmPassword)
       return setError("The new passwords do not match.");
     void run(async () => {
@@ -39,9 +46,11 @@ export default function PasswordSettings() {
       }}
     >
       <Copy style={{ fontSize: 20, fontWeight: "700" }}>Password</Copy>
-      <Small>
-        Replace your temporary password here, or update your current password.
-      </Small>
+      {!customerOrOwner && (
+        <Small>
+          Replace your temporary password here, or update your current password.
+        </Small>
+      )}
       <Field
         label="Current password"
         value={currentPassword}
@@ -56,16 +65,16 @@ export default function PasswordSettings() {
         onChange={setPassword}
         secureTextEntry
         autoComplete="new-password"
-        maxLength={128}
+        maxLength={maximumLength}
       />
-      <Small>{PASSWORD_HELP}</Small>
+      <Small>{passwordHelp}</Small>
       <Field
         label="Confirm new password"
         value={confirmPassword}
         onChange={setConfirmPassword}
         secureTextEntry
         autoComplete="new-password"
-        maxLength={128}
+        maxLength={maximumLength}
       />
       {!!error && <ErrorText>{error}</ErrorText>}
       <Btn onPress={save}>Update password</Btn>

@@ -4,6 +4,11 @@
   "Metadata": {
     "AWSToolsMetrics": {
       "AWSAgentToolkit": "aws-cloudformation@3"
+    },
+    "com.aws.cloudformation.Context": {
+      "ref": [
+        "docs/ADMIN-MONITORING.md"
+      ]
     }
   },
   "Parameters": {
@@ -38,6 +43,13 @@
       "Default": "",
       "AllowedPattern": "^$|^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
       "Description": "Optional main-app custom domain, enabled after both frontend deployments are verified"
+    },
+    "MonitoringBudgetName": {
+      "Type": "String",
+      "Default": "My Monthly Cost Budget",
+      "MinLength": 1,
+      "MaxLength": 100,
+      "Description": "Existing fixed monthly AWS budget that Admin may view and update; no budget is created"
     }
   },
   "Conditions": {
@@ -198,9 +210,10 @@
       "Type": "AWS::IAM::Role",
       "Metadata": {
         "com.aws.cloudformation.Context": {
-          "why": "Shared API/worker execution role scoped to this table, one secure configuration parameter and two log groups",
+          "why": "API execution role with app data, SMTP configuration, read-only AWS monitoring and one named budget limit editor",
           "must": [
-            "No embedded AWS credentials; no access to unrelated application data"
+            "No embedded AWS credentials; no access to unrelated application data",
+            "Budget permission is limited to MonitoringBudgetName; public/owner routes cannot invoke budget changes"
           ]
         }
       },
@@ -261,9 +274,6 @@
                   "Resource": [
                     {
                       "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-api:*"
-                    },
-                    {
-                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-worker:*"
                     }
                   ]
                 },
@@ -275,6 +285,60 @@
                   ],
                   "Resource": {
                     "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-worker"
+                  }
+                },
+                {
+                  "Sid": "MonitoringMetrics",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudwatch:GetMetricData"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ReadCostAnomalies",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ce:GetAnomalies"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ReadNamedBudget",
+                  "Effect": "Allow",
+                  "Action": [
+                    "budgets:ViewBudget"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${MonitoringBudgetName}"
+                  }
+                },
+                {
+                  "Sid": "ReadIncidentLogs",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:FilterLogEvents"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-api:*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-worker:*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-monitor:*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "UpdateNamedBudget",
+                  "Effect": "Allow",
+                  "Action": [
+                    "budgets:ModifyBudget"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${MonitoringBudgetName}"
                   }
                 }
               ]
@@ -357,7 +421,24 @@
             },
             "ALTERNATE_APP_ORIGIN": {
               "Fn::Sub": "https://test.${Web.DefaultDomain}"
-            }
+            },
+            "MONITORING_ACCOUNT": {
+              "Ref": "AWS::AccountId"
+            },
+            "MONITORING_STACK": {
+              "Ref": "AWS::StackName"
+            },
+            "MONITORING_API_ID": {
+              "Ref": "HttpApi"
+            },
+            "MONITORING_TABLE": {
+              "Ref": "TestData"
+            },
+            "MONITORING_BUDGET_NAME": {
+              "Ref": "MonitoringBudgetName"
+            },
+            "MONITORING_TELEMETRY": "1",
+            "MONITORING_ENABLED": "1"
           }
         }
       }
@@ -398,7 +479,7 @@
         "ReservedConcurrentExecutions": 1,
         "Role": {
           "Fn::GetAtt": [
-            "RuntimeRole",
+            "WorkerRole",
             "Arn"
           ]
         },
@@ -442,7 +523,24 @@
             },
             "ALTERNATE_APP_ORIGIN": {
               "Fn::Sub": "https://test.${Web.DefaultDomain}"
-            }
+            },
+            "MONITORING_ACCOUNT": {
+              "Ref": "AWS::AccountId"
+            },
+            "MONITORING_STACK": {
+              "Ref": "AWS::StackName"
+            },
+            "MONITORING_API_ID": {
+              "Ref": "HttpApi"
+            },
+            "MONITORING_TABLE": {
+              "Ref": "TestData"
+            },
+            "MONITORING_BUDGET_NAME": {
+              "Ref": "MonitoringBudgetName"
+            },
+            "MONITORING_TELEMETRY": "1",
+            "MONITORING_ENABLED": "1"
           }
         }
       }
@@ -746,6 +844,688 @@
           }
         ]
       }
+    },
+    "MonitorLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-monitor"
+        },
+        "RetentionInDays": 7
+      }
+    },
+    "MonitorRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Background reconciliation and database-independent emergency email using the same retained application data and SMTP parameter",
+          "must": [
+            "No AWS budget modification permissions",
+            "Only the selected admin recipient receives anomaly email",
+            "Read/write only the active application table and one SMTP configuration parameter"
+          ]
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "CafeRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "TestDatabase",
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:ConditionCheckItem",
+                    "dynamodb:DeleteItem",
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:Query",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "TestData",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "ReadMailConfiguration",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ConfigurationParameter}"
+                  }
+                },
+                {
+                  "Sid": "FunctionLogs",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-monitor:*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "MonitoringMetrics",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudwatch:GetMetricData"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ReadCostAnomalies",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ce:GetAnomalies"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ReadNamedBudget",
+                  "Effect": "Allow",
+                  "Action": [
+                    "budgets:ViewBudget"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${MonitoringBudgetName}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "MonitorFunction": {
+      "Type": "AWS::Lambda::Function",
+      "DependsOn": "MonitorLogs",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Isolated scheduled payment, cost and service monitoring; also handles CloudWatch alarms without requiring the database to initialise",
+          "must": [
+            "One concurrent monitor to bound provider and AWS API usage",
+            "Never charge, refund or change a budget from a scheduled event",
+            "Use the existing active database and configuration parameter; do not copy accounts"
+          ]
+        }
+      },
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-monitor"
+        },
+        "Runtime": "nodejs22.x",
+        "Architectures": [
+          "arm64"
+        ],
+        "Handler": "index.handler",
+        "MemorySize": 256,
+        "Timeout": 50,
+        "ReservedConcurrentExecutions": 1,
+        "Role": {
+          "Fn::GetAtt": [
+            "MonitorRole",
+            "Arn"
+          ]
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "ArtifactBucket"
+          },
+          "S3Key": {
+            "Ref": "ArtifactKey"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "NODE_ENV": "production",
+            "DEV_DEMO": "0",
+            "DYNAMODB_TABLE": {
+              "Ref": "TestData"
+            },
+            "CONFIG_PARAMETER": {
+              "Ref": "ConfigurationParameter"
+            },
+            "APP_ORIGIN": {
+              "Fn::If": [
+                "HasPublicDomain",
+                {
+                  "Fn::Sub": "https://${PublicDomainName}"
+                },
+                {
+                  "Fn::Sub": "https://test.${Web.DefaultDomain}"
+                }
+              ]
+            },
+            "TRUST_PROXY": "1",
+            "APP_BASE_PATH": "",
+            "APP_STAGE": "test",
+            "TEST_EMAIL_SIGN_IN": {
+              "Ref": "TestEmailSignIn"
+            },
+            "ADMIN_ORIGIN": {
+              "Fn::Sub": "https://production.${AdminWeb.DefaultDomain}"
+            },
+            "ALTERNATE_APP_ORIGIN": {
+              "Fn::Sub": "https://test.${Web.DefaultDomain}"
+            },
+            "MONITORING_ACCOUNT": {
+              "Ref": "AWS::AccountId"
+            },
+            "MONITORING_STACK": {
+              "Ref": "AWS::StackName"
+            },
+            "MONITORING_API_ID": {
+              "Ref": "HttpApi"
+            },
+            "MONITORING_TABLE": {
+              "Ref": "TestData"
+            },
+            "MONITORING_BUDGET_NAME": {
+              "Ref": "MonitoringBudgetName"
+            },
+            "MONITORING_TELEMETRY": "1",
+            "MONITORING_ENABLED": "1"
+          }
+        }
+      }
+    },
+    "MonitorSchedule": {
+      "Type": "AWS::Events::Rule",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Periodic monitoring even when no Admin is viewing the app",
+          "must": [
+            "Disable during account restore together with MonitorAlarmRule and MonitorFunction"
+          ]
+        }
+      },
+      "Properties": {
+        "ScheduleExpression": "rate(5 minutes)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Id": "Monitor",
+            "Arn": {
+              "Fn::GetAtt": [
+                "MonitorFunction",
+                "Arn"
+              ]
+            },
+            "Input": "{\"source\":\"cafe.monitoring\"}"
+          }
+        ]
+      }
+    },
+    "MonitorSchedulePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "MonitorFunction"
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "MonitorSchedule",
+            "Arn"
+          ]
+        },
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        }
+      }
+    },
+    "DatabaseFailureMetric": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Database permission, connectivity and transaction failures remain observable when database-backed logs cannot be written",
+          "must": [
+            "Structured error records contain no SQL, request bodies or credentials"
+          ]
+        }
+      },
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "ApiLogs"
+        },
+        "FilterPattern": "{ $.kind = \"database_failure\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": "MyCafe/Monitoring",
+            "MetricName": {
+              "Fn::Sub": "${AWS::StackName}-database-failures"
+            },
+            "MetricValue": "1",
+            "DefaultValue": 0,
+            "Unit": "Count"
+          }
+        ]
+      }
+    },
+    "MonitorApiErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Emergency app-service signal",
+          "must": [
+            "ALARM routes to the fixed admin; missing data is not breaching"
+          ]
+        }
+      },
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-monitor-api-errors"
+        },
+        "Namespace": "AWS/ApiGateway",
+        "MetricName": "5xx",
+        "Dimensions": [
+          {
+            "Name": "ApiId",
+            "Value": {
+              "Ref": "HttpApi"
+            }
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 5,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Statistic": "Sum"
+      }
+    },
+    "MonitorApiLatency": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Emergency app-service signal",
+          "must": [
+            "ALARM routes to the fixed admin; missing data is not breaching"
+          ]
+        }
+      },
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-monitor-api-latency"
+        },
+        "Namespace": "AWS/ApiGateway",
+        "MetricName": "Latency",
+        "Dimensions": [
+          {
+            "Name": "ApiId",
+            "Value": {
+              "Ref": "HttpApi"
+            }
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 3000,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "ExtendedStatistic": "p95"
+      }
+    },
+    "MonitorApiThrottles": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Emergency app-service signal",
+          "must": [
+            "ALARM routes to the fixed admin; missing data is not breaching"
+          ]
+        }
+      },
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-monitor-api-throttles"
+        },
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-api"
+            }
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Statistic": "Sum"
+      }
+    },
+    "MonitorWorkerThrottles": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Emergency app-service signal",
+          "must": [
+            "ALARM routes to the fixed admin; missing data is not breaching"
+          ]
+        }
+      },
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-monitor-worker-throttles"
+        },
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-worker"
+            }
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Statistic": "Sum"
+      }
+    },
+    "MonitorMonitorThrottles": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Emergency app-service signal",
+          "must": [
+            "ALARM routes to the fixed admin; missing data is not breaching"
+          ]
+        }
+      },
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-monitor-monitor-throttles"
+        },
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Throttles",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-monitor"
+            }
+          }
+        ],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Statistic": "Sum"
+      }
+    },
+    "MonitorDatabaseErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Emergency app-service signal",
+          "must": [
+            "ALARM routes to the fixed admin; missing data is not breaching"
+          ]
+        }
+      },
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-monitor-database-errors"
+        },
+        "Namespace": "MyCafe/Monitoring",
+        "MetricName": {
+          "Fn::Sub": "${AWS::StackName}-database-failures"
+        },
+        "Dimensions": [],
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Statistic": "Sum"
+      }
+    },
+    "MonitorAlarmRule": {
+      "Type": "AWS::Events::Rule",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Send critical alerts even when database initialisation fails; the handler loads only the SMTP configuration",
+          "must": [
+            "Match only this account, region, alarm-name prefix and ALARM state",
+            "Disable during restore to prevent importing data from triggering mail"
+          ]
+        }
+      },
+      "Properties": {
+        "State": "ENABLED",
+        "EventPattern": {
+          "source": [
+            "aws.cloudwatch"
+          ],
+          "detail-type": [
+            "CloudWatch Alarm State Change"
+          ],
+          "account": [
+            {
+              "Ref": "AWS::AccountId"
+            }
+          ],
+          "region": [
+            {
+              "Ref": "AWS::Region"
+            }
+          ],
+          "detail": {
+            "state": {
+              "value": [
+                "ALARM"
+              ]
+            },
+            "alarmName": [
+              {
+                "prefix": {
+                  "Fn::Sub": "${AWS::StackName}-monitor-"
+                }
+              }
+            ]
+          }
+        },
+        "Targets": [
+          {
+            "Id": "EmergencyMonitor",
+            "Arn": {
+              "Fn::GetAtt": [
+                "MonitorFunction",
+                "Arn"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "MonitorAlarmPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "MonitorFunction"
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "MonitorAlarmRule",
+            "Arn"
+          ]
+        },
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        }
+      }
+    },
+    "WorkerDatabaseFailureMetric": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Database permission, connectivity and transaction failures remain observable when database-backed logs cannot be written",
+          "must": [
+            "Structured error records contain no SQL, request bodies or credentials"
+          ]
+        }
+      },
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "WorkerLogs"
+        },
+        "FilterPattern": "{ $.kind = \"database_failure\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": "MyCafe/Monitoring",
+            "MetricName": {
+              "Fn::Sub": "${AWS::StackName}-database-failures"
+            },
+            "MetricValue": "1",
+            "DefaultValue": 0,
+            "Unit": "Count"
+          }
+        ]
+      }
+    },
+    "MonitorDatabaseFailureMetric": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Database permission, connectivity and transaction failures remain observable when database-backed logs cannot be written",
+          "must": [
+            "Structured error records contain no SQL, request bodies or credentials"
+          ]
+        }
+      },
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "MonitorLogs"
+        },
+        "FilterPattern": "{ $.kind = \"database_failure\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": "MyCafe/Monitoring",
+            "MetricName": {
+              "Fn::Sub": "${AWS::StackName}-database-failures"
+            },
+            "MetricValue": "1",
+            "DefaultValue": 0,
+            "Unit": "Count"
+          }
+        ]
+      }
+    },
+    "WorkerRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Outbox worker uses only app data, its log group and SMTP configuration",
+          "must": [
+            "No AWS budget write or monitoring-control permissions"
+          ]
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "CafeRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "TestDatabase",
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:ConditionCheckItem",
+                    "dynamodb:DeleteItem",
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:Query",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "TestData",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "ReadMailConfiguration",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ConfigurationParameter}"
+                  }
+                },
+                {
+                  "Sid": "FunctionLogs",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-worker:*"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
     }
   },
   "Outputs": {
@@ -818,6 +1598,12 @@
       "Description": "Original main-app Amplify URL retained for rollback and compatibility",
       "Value": {
         "Fn::Sub": "https://test.${Web.DefaultDomain}"
+      }
+    },
+    "Monitor": {
+      "Description": "Background monitoring and emergency-alert Lambda",
+      "Value": {
+        "Ref": "MonitorFunction"
       }
     }
   }

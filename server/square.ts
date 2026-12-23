@@ -174,6 +174,37 @@ export class SquarePayments {
     const { environment, locationId, applicationId, locationName } = config;
     return { environment, locationId, applicationId, locationName, configured };
   }
+  async monitoringPage(
+    storeId: string,
+    kind: "payments" | "refunds",
+    start: string,
+    end: string,
+    cursor?: string,
+  ) {
+    const config = await this.config(storeId);
+    const query = new URLSearchParams({
+      begin_time: start,
+      end_time: end,
+      location_id: config.locationId,
+      limit: "100",
+      sort_order: "ASC",
+    });
+    if (cursor) query.set("cursor", cursor);
+    const response = await this.call(config, `/${kind}?${query}`);
+    return {
+      applicationId: config.applicationId,
+      cursor: response.cursor as string | undefined,
+      rows: response[kind] ?? [],
+    };
+  }
+  async monitoringPayment(storeId: string, paymentId: string) {
+    const config = await this.config(storeId);
+    const result = await this.call(
+      config,
+      `/payments/${encodeURIComponent(paymentId)}`,
+    );
+    return { applicationId: config.applicationId, payment: result.payment };
+  }
   async configure(user: User, storeId: string, body: any) {
     const store = await this.domain.ownedStore(user, storeId);
     assert(
@@ -888,6 +919,22 @@ export class SquarePayments {
           error.providerStatus < 500 &&
           ![408, 409, 429].includes(error.providerStatus)
         ) {
+          await this.domain.monitoring.payment({
+            id: `square:${c.storeId}:attempt-${c.id}`,
+            provider: "square",
+            providerId: `attempt-${c.id}`,
+            checkoutId: c.id,
+            storeId: c.storeId,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            kind: "payment",
+            state: "failed",
+            amount: c.amount,
+            currency: c.currency,
+            method: c.square?.method,
+            attribution: "app",
+            issues: [],
+          });
           await this.domain.db.atomic(() => this.domain.cancelCheckout(c.id));
           await this.domain.db.delete("paymentAttempts", c.id);
         }

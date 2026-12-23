@@ -7,7 +7,8 @@ const ssm = new SSMClient({});
 const lambda = new LambdaClient({});
 let ready:
   Promise<{ domain: Domain; http: (...args: any[]) => any }> | undefined;
-async function initialize() {
+let configuration: Promise<void> | undefined;
+async function loadConfiguration() {
   if (process.env.CONFIG_PARAMETER) {
     const result = await ssm.send(
       new GetParameterCommand({
@@ -31,6 +32,12 @@ async function initialize() {
     ])
       if (typeof values[key] === "string") process.env[key] = values[key];
   }
+}
+async function initialize() {
+  await (configuration ??= loadConfiguration().catch((error) => {
+    configuration = undefined;
+    throw error;
+  }));
   if (
     process.env.DEV_DEMO === "1" ||
     !process.env.APP_ORIGIN?.startsWith("https://")
@@ -60,6 +67,20 @@ async function initialize() {
 export async function handler(event: any, context: any) {
   context.callbackWaitsForEmptyEventLoop = false;
   try {
+    if (event.source === "aws.cloudwatch") {
+      const { monitoringAlarmEmail, markAlarmDelivered } =
+        await import("./monitoring-alarm");
+      const mail = monitoringAlarmEmail(event);
+      if (!mail) return { ok: true, ignored: true };
+      await (configuration ??= loadConfiguration().catch((error) => {
+        configuration = undefined;
+        throw error;
+      }));
+      const { sendEmail } = await import("./email");
+      await sendEmail(mail);
+      markAlarmDelivered(mail.id);
+      return { ok: true };
+    }
     const runtime = await (ready ??= initialize().catch((error) => {
       ready = undefined;
       throw error;
@@ -73,6 +94,10 @@ export async function handler(event: any, context: any) {
         smtp: "authenticated; no email sent",
       };
     }
+    if (event.source === "cafe.monitoring") {
+      const { runMonitoring } = await import("./monitoring-runtime");
+      return await runMonitoring(runtime.domain);
+    }
     if (event.source === "aws.events" || event.source === "cafe.outbox") {
       const { processJobs, reconcilePayments } = await import("./integrations");
       await processJobs(runtime.domain);
@@ -84,7 +109,10 @@ export async function handler(event: any, context: any) {
     if (
       process.env.WORKER_NAME &&
       event.requestContext?.http?.method === "POST" &&
-      response.statusCode < 400
+      response.statusCode < 400 &&
+      !/^\/api\/admin\/operations\/(payments|activity)$/.test(
+        event.rawPath ?? "",
+      )
     ) {
       try {
         await lambda.send(
@@ -105,7 +133,15 @@ export async function handler(event: any, context: any) {
     console.error(
       "Cafe invocation failed. Check database and service configuration.",
     );
-    if (["aws.events", "cafe.outbox", "cafe.verify"].includes(event.source))
+    if (
+      [
+        "aws.events",
+        "cafe.outbox",
+        "cafe.verify",
+        "cafe.monitoring",
+        "aws.cloudwatch",
+      ].includes(event.source)
+    )
       throw new Error("Cafe background service check failed.");
     return {
       statusCode: 503,

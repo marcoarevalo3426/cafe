@@ -153,6 +153,12 @@ test("paused restore changes only execution controls and retains database protec
     0,
   );
   assert.equal(paused.Resources.WorkerSchedule.Properties.State, "DISABLED");
+  assert.equal(
+    paused.Resources.MonitorFunction.Properties.ReservedConcurrentExecutions,
+    0,
+  );
+  assert.equal(paused.Resources.MonitorSchedule.Properties.State, "DISABLED");
+  assert.equal(paused.Resources.MonitorAlarmRule.Properties.State, "DISABLED");
   assert.deepEqual(paused.Resources.TestData, template.Resources.TestData);
   assert.deepEqual(
     paused.Resources.RuntimeRole,

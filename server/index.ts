@@ -17,9 +17,9 @@ async function main() {
       "Production requires HTTPS APP_ORIGIN and a configured SMTP or email transport.",
     );
   const db = new Database();
-  await db.initialize();
-  await migrateAccounts(db);
   const domain = new Domain(db, process.env.DEV_DEMO === "1");
+  await domain.db.initialize();
+  await migrateAccounts(domain.db);
   await domain.seed();
   await domain.cleanup();
   const server = createApp(domain, {
@@ -44,6 +44,13 @@ async function main() {
     () => background(() => reconcilePayments(domain)),
     60000,
   );
+  const monitoring = setInterval(() => {
+    if (process.env.MONITORING_ENABLED === "1")
+      background(async () => {
+        const { runMonitoring } = await import("./monitoring-runtime");
+        await runMonitoring(domain);
+      });
+  }, 300000);
   const cleaner = setInterval(
     () => background(() => domain.cleanup()),
     3600000,
@@ -53,6 +60,7 @@ async function main() {
       clearInterval(worker);
       clearInterval(payments);
       clearInterval(cleaner);
+      clearInterval(monitoring);
       server.close(() => {
         void db.close().finally(() => process.exit(0));
       });

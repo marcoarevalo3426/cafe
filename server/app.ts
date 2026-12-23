@@ -1,4 +1,8 @@
 import express from "express";
+import { actorContext, actorFor } from "./monitoring";
+import { AwsMonitoring } from "./aws-monitoring";
+import { ALERT_EMAIL } from "../src/monitoring";
+import { PaymentMonitoring } from "./payment-monitoring";
 import helmet from "helmet";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { resolve } from "node:path";
@@ -36,6 +40,7 @@ export function createApp(
       (production ? "" : "http://localhost:8081"),
     basePath = process.env.APP_BASE_PATH ?? "",
     squarePayments,
+    awsMonitoring = new AwsMonitoring(),
   }: {
     origin?: string;
     production?: boolean;
@@ -43,9 +48,11 @@ export function createApp(
     alternateOrigin?: string;
     basePath?: string;
     squarePayments?: SquarePayments;
+    awsMonitoring?: AwsMonitoring;
   } = {},
 ) {
   const square = squarePayments ?? new SquarePayments(d);
+  const paymentsMonitor = new PaymentMonitoring(d, square, stripe);
   const prefix = normalizeBasePath(basePath);
   const paymentAppUrl = (req: express.Request, res: express.Response) =>
     adminOrigin &&
@@ -117,6 +124,22 @@ export function createApp(
               );
               await d.fulfill(c.id);
             }
+            if (event.type === "checkout.session.async_payment_failed")
+              await d.monitoring.payment({
+                id: `stripe:session:${c.id}`,
+                provider: "stripe",
+                providerId: session.id,
+                checkoutId: c.id,
+                storeId: c.storeId,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                kind: "payment",
+                state: "failed",
+                amount: c.amount,
+                currency: c.currency,
+                attribution: "app",
+                issues: [],
+              });
             if (
               event.type === "checkout.session.expired" ||
               event.type === "checkout.session.async_payment_failed"
@@ -190,7 +213,20 @@ export function createApp(
         : await d.authenticate(sessionToken);
     res.locals.user = principal?.guest ? null : principal;
     res.locals.guest = principal?.guest ? principal : null;
-    next();
+    const started = performance.now();
+    res.on("finish", () => {
+      if (process.env.MONITORING_TELEMETRY === "1")
+        process.stdout.write(
+          JSON.stringify({
+            kind: res.statusCode >= 500 ? "api_error" : "api_response",
+            status: res.statusCode,
+            durationMs: Math.round(performance.now() - started),
+            route: req.route?.path ?? "unknown",
+            at: Date.now(),
+          }) + "\n",
+        );
+    });
+    actorContext.run(actorFor(res.locals.user ?? res.locals.guest), next);
   });
   const auth = (req: any, res: any, next: any) => {
     if (!res.locals.user)
@@ -610,6 +646,15 @@ export function createApp(
   app.post("/api/reports/orders", auth, async (req, res) => {
     res.json(await d.ownerOrderReport(res.locals.user, req.body));
   });
+  app.post("/api/reports/export", auth, async (_req, res) => {
+    d.require(res.locals.user, ["owner"]);
+    await d.monitoring.activity(
+      "report_export",
+      "Order report CSV requested.",
+      { storeId: res.locals.user.storeId, target: "orders" },
+    );
+    res.json({ ok: true });
+  });
   app.post("/api/reports/time-zone", auth, async (_req, res) => {
     res.json(await d.ownerReportTimeZone(res.locals.user));
   });
@@ -623,11 +668,81 @@ export function createApp(
     res.json(await d.ownerOrderTrends(res.locals.user, req.body));
   });
   app.post("/api/admin/reports/feedback", auth, async (req, res) => {
-    res.json(await d.adminFeedbackReport(res.locals.user, req.body));
+    const report = await d.adminFeedbackReport(res.locals.user, req.body);
+    await d.monitoring.activity("report_export", "Feedback report exported.", {
+      target: "feedback",
+    });
+    res.json(report);
   });
   app.post("/api/admin/reports/error-logs", auth, async (req, res) => {
-    res.json(await d.adminErrorLogReport(res.locals.user, req.body));
+    const report = await d.adminErrorLogReport(res.locals.user, req.body);
+    await d.monitoring.activity("report_export", "Error log report exported.", {
+      target: "error-logs",
+    });
+    res.json(report);
   });
+  app.post("/api/admin/operations/:kind", auth, async (req, res) => {
+    assert(
+      ["payments", "activity"].includes(String(req.params.kind)),
+      "Choose a report.",
+    );
+    d.require(res.locals.user, ["admin"]);
+    if (req.params.kind === "payments") await d.monitoring.reconcile();
+    res.json(
+      await d.monitoring.report(
+        res.locals.user,
+        req.params.kind as "payments" | "activity",
+        req.body,
+      ),
+    );
+  });
+  app.post("/api/admin/operations/:kind/delete", auth, async (req, res) => {
+    assert(
+      ["payments", "activity"].includes(String(req.params.kind)),
+      "Choose a report.",
+    );
+    res.json(
+      await d.monitoring.deleteLogs(
+        res.locals.user,
+        req.params.kind as "payments" | "activity",
+        req.body,
+      ),
+    );
+  });
+  app.post("/api/admin/operations/:kind/export", auth, async (req, res) => {
+    assert(
+      ["payments", "activity"].includes(String(req.params.kind)),
+      "Choose a report.",
+    );
+    res.json(
+      await d.monitoring.export(
+        res.locals.user,
+        req.params.kind as "payments" | "activity",
+        req.body,
+      ),
+    );
+  });
+  app.get("/api/admin/monitoring/settings", auth, async (_req, res) => {
+    d.require(res.locals.user, ["admin"]);
+    res.json({ value: await d.monitoring.policy(), recipient: ALERT_EMAIL });
+  });
+  app.post("/api/admin/monitoring/settings", auth, async (req, res) =>
+    res.json(await d.monitoring.savePolicy(res.locals.user, req.body)),
+  );
+  app.get("/api/admin/aws", auth, async (_req, res) => {
+    d.require(res.locals.user, ["admin"]);
+    res.json(await awsMonitoring.dashboard(d));
+  });
+  app.post("/api/admin/aws/budget", auth, async (req, res) =>
+    res.json(await awsMonitoring.updateBudget(d, res.locals.user, req.body)),
+  );
+  app.get("/api/admin/payment-sync", auth, async (_req, res) => {
+    d.require(res.locals.user, ["admin"]);
+    res.json(await paymentsMonitor.status());
+  });
+  app.post("/api/admin/payment-sync", auth, async (req, res) =>
+    res.json(await paymentsMonitor.start(res.locals.user, req.body)),
+  );
   app.get("/api/admin/error-logs", auth, async (req, res) => {
     res.json(await d.adminErrorLogs(res.locals.user, req.query.category));
   });
@@ -1353,6 +1468,11 @@ export function createApp(
     d.require(res.locals.user, ["admin"]);
     const build = await d.db.get<any>("builds", String(req.params.id));
     assert(build, "App configuration not found.", 404);
+    await d.monitoring.activity(
+      "report_export",
+      "App configuration exported.",
+      { target: build.id, storeId: build.storeId },
+    );
     res.json({
       name: build.name,
       slug: `cafe-${build.id.slice(0, 8)}`,

@@ -1,4 +1,5 @@
 import { passwordRecoveryEmail } from "./password-recovery-email";
+import { Monitoring, AuditedStorage } from "./monitoring";
 import {
   PASSWORD_RECOVERY_MESSAGE,
   type PasswordRecoveryResult,
@@ -164,6 +165,7 @@ export interface Checkout {
   createdAt: number;
   payload: any;
   stripeId?: string;
+  stripePaymentIntent?: string;
   square?: import("./square").SquareCheckout;
   result?: any;
   key: string;
@@ -183,10 +185,14 @@ const templateNames: Record<string, string[]> = Object.fromEntries(
   ]),
 );
 export class Domain {
+  public readonly monitoring: Monitoring;
   constructor(
     public db: Storage,
     public demo = false,
-  ) {}
+  ) {
+    this.monitoring = new Monitoring(this);
+    this.db = new AuditedStorage(db, this.monitoring);
+  }
   private async coffeeBalance(
     userId: string,
     store: Store,
@@ -379,7 +385,20 @@ export class Domain {
     password?: unknown,
     audience?: "admin" | "main",
   ) {
-    const address = email(raw);
+    let address: string;
+    try {
+      address = email(raw);
+    } catch (error) {
+      await this.monitoring.activity(
+        "failed_sign_in",
+        "Sign-in rejected: invalid email format.",
+        {
+          actor: { id: "unverified", email: "", role: "unverified" },
+          target: audience ?? "account",
+        },
+      );
+      throw error;
+    }
     const result = await this.db.atomic(async () => {
       const stored = (await this.db.list<User>("users")).find(
         (u) => u.email === address,
@@ -457,6 +476,15 @@ export class Domain {
       return null;
     });
     // Reject after the transaction commits so failed recovery attempts are retained.
+    if (!result)
+      await this.monitoring.activity(
+        "failed_sign_in",
+        "Sign-in rejected: incorrect credentials or account type.",
+        {
+          actor: { id: "unverified", email: address, role: "unverified" },
+          target: audience ?? "account",
+        },
+      );
     assert(result, "Incorrect email or password.", 403);
     return result;
   }

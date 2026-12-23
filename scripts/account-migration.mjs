@@ -154,7 +154,11 @@ export function restoreTransaction(table, rows) {
 
 export function pausedTemplate(template) {
   const copy = structuredClone(template);
-  for (const name of ["ApiFunction", "WorkerFunction"]) {
+  for (const name of [
+    "ApiFunction",
+    "WorkerFunction",
+    ...(copy.Resources.MonitorFunction ? ["MonitorFunction"] : []),
+  ]) {
     assert.equal(copy.Resources[name].Type, "AWS::Lambda::Function");
     copy.Resources[name].Properties.ReservedConcurrentExecutions = 0;
     copy.Resources[name].Metadata ??= {};
@@ -167,6 +171,9 @@ export function pausedTemplate(template) {
   }
   assert.equal(copy.Resources.WorkerSchedule.Type, "AWS::Events::Rule");
   copy.Resources.WorkerSchedule.Properties.State = "DISABLED";
+  for (const name of ["MonitorSchedule", "MonitorAlarmRule"])
+    if (copy.Resources[name])
+      copy.Resources[name].Properties.State = "DISABLED";
   copy.Metadata ??= {};
   copy.Metadata.AWSToolsMetrics ??= {};
   copy.Metadata.AWSToolsMetrics.AWSAgentToolkit = "aws-cloudformation@3";

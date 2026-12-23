@@ -70,6 +70,13 @@ export async function checkout(
         : { customer: customerId }),
       client_reference_id: c.id,
       metadata: { checkoutId: c.id },
+      payment_intent_data: {
+        metadata: {
+          application: "my-cafe",
+          checkoutId: c.id,
+          storeId: c.storeId,
+        },
+      },
       expires_at: expires,
       success_url: `${origin}/?checkout=${c.id}`,
       cancel_url: `${origin}/?cancelled=${c.id}`,

@@ -35,9 +35,14 @@
     "web:admin": "webpack serve --mode development --host 127.0.0.1 --env admin"
   },
   "dependencies": {
+    "@aws-sdk/client-budgets": "^3.1196.0",
+    "@aws-sdk/client-cloudwatch": "^3.1196.0",
+    "@aws-sdk/client-cloudwatch-logs": "^3.1196.0",
+    "@aws-sdk/client-cost-explorer": "^3.1196.0",
     "@aws-sdk/client-dynamodb": "^3.1169.0",
     "@aws-sdk/client-lambda": "^3.1169.0",
     "@aws-sdk/client-ssm": "^3.1169.0",
+    "@aws-sdk/client-sts": "^3.1196.0",
     "@aws-sdk/lib-dynamodb": "^3.1169.0",
     "@codegenie/serverless-express": "^5.0.0",
     "@emotion/native": "latest",
