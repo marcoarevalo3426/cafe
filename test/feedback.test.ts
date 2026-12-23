@@ -236,9 +236,12 @@ test("HTTP feedback submission and deletion enforce account roles and cafe inbox
   const inbox = async (token: string) =>
     (
       await (
-        await fetch(base + "/bootstrap", {
-          headers: { Authorization: `Bearer ${token}` },
-        })
+        await fetch(
+          base + (token === adminToken ? "/admin/bootstrap" : "/bootstrap"),
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        )
       ).json()
     ).feedback;
   assert.equal(

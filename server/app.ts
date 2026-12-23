@@ -31,17 +31,28 @@ export function createApp(
   {
     origin = "http://localhost:8080",
     production = false,
+    alternateOrigin = process.env.ALTERNATE_APP_ORIGIN ?? "",
+    adminOrigin = process.env.ADMIN_ORIGIN ??
+      (production ? "" : "http://localhost:8081"),
     basePath = process.env.APP_BASE_PATH ?? "",
     squarePayments,
   }: {
     origin?: string;
     production?: boolean;
+    adminOrigin?: string;
+    alternateOrigin?: string;
     basePath?: string;
     squarePayments?: SquarePayments;
   } = {},
 ) {
   const square = squarePayments ?? new SquarePayments(d);
   const prefix = normalizeBasePath(basePath);
+  const paymentAppUrl = (req: express.Request, res: express.Response) =>
+    adminOrigin &&
+    res.locals.user?.role === "admin" &&
+    req.headers.origin === adminOrigin
+      ? adminOrigin
+      : origin + prefix;
   const app = express();
   const testingAvailable = (req: express.Request) =>
     d.demo &&
@@ -139,6 +150,9 @@ export function createApp(
     if (
       incoming &&
       incoming !== origin &&
+      incoming !== adminOrigin &&
+      incoming !== alternateOrigin &&
+      (production || incoming !== "http://127.0.0.1:8081") &&
       (production || incoming !== "http://127.0.0.1:8080")
     )
       return res.status(403).json({ error: "Origin not allowed." });
@@ -253,9 +267,34 @@ export function createApp(
     respondSession(
       req,
       res,
-      await d.signInWithEmail(req.body.email, req.body.password),
+      await d.signInWithEmail(req.body.email, req.body.password, "main"),
     );
   });
+  app.post("/api/admin/auth/request", loginLimit, async (req, res) => {
+    respondSession(
+      req,
+      res,
+      await d.signInWithEmail(req.body.email, req.body.password, "admin"),
+    );
+  });
+  app.post(
+    "/api/admin/auth/forgot-password",
+    passwordRecoveryLimit,
+    async (req, res) => {
+      assert(adminOrigin, "Admin portal is not configured.", 503);
+      const result = await d.requestPasswordRecovery(
+        req.body?.email,
+        adminOrigin,
+      );
+      res.json({
+        ok: true,
+        message: result.message,
+        ...(testingAvailable(req) && result.developmentEmail
+          ? { developmentEmail: result.developmentEmail }
+          : {}),
+      });
+    },
+  );
   app.post("/api/business/register", loginLimit, async (req, res) => {
     const result = await d.registerBusiness(req.body, origin + prefix);
     res.json({
@@ -282,11 +321,17 @@ export function createApp(
     auth,
     loginLimit,
     async (req, res) => {
+      d.require(res.locals.user, ["admin"]);
+      const target = await d.db.get<User>("users", text(req.body?.id));
+      const targetIsAdmin =
+        target &&
+        isAdminAccount(target) &&
+        (!target.role || target.role === "admin");
       res.json(
         await d.adminResetPassword(
           res.locals.user,
           text(req.body?.id),
-          origin + prefix,
+          targetIsAdmin && adminOrigin ? adminOrigin : origin + prefix,
         ),
       );
     },
@@ -333,7 +378,30 @@ export function createApp(
       ),
     );
   });
-  app.get("/api/bootstrap", async (req, res) => {
+  app.get(["/api/bootstrap", "/api/admin/bootstrap"], async (req, res) => {
+    if (req.path === "/api/admin/bootstrap") {
+      if (!res.locals.user)
+        return res.json({
+          user: null,
+          stores: [],
+          menu: [],
+          orders: [],
+          vouchers: [],
+          templates: [],
+          cards: [],
+          paymentsEnabled: false,
+          demo: false,
+        });
+      assert(
+        res.locals.user.role === "admin" && isAdminAccount(res.locals.user),
+        "Administrator access is required.",
+        403,
+      );
+    }
+    if (req.path === "/api/bootstrap" && res.locals.user?.role === "admin") {
+      res.locals.user = null;
+      res.clearCookie("cafe_session", { path: "/" });
+    }
     const result = await d.bootstrap(res.locals.user);
     let cards: SavedCard[] = [];
     let paymentWarning: string | undefined;
@@ -678,7 +746,7 @@ export function createApp(
         );
         if (store.paymentProvider === "square" || c.square) {
           if (c.square && c.square.mode !== "direct") {
-            const url = await square.start(c, origin + prefix);
+            const url = await square.start(c, paymentAppUrl(req, res));
             return res.json({
               url,
               checkoutId: c.id,
@@ -732,7 +800,7 @@ export function createApp(
           const url = await square.openForm(
             user,
             c.storeId,
-            origin + prefix,
+            paymentAppUrl(req, res),
             c,
             method,
             saved?.id,
@@ -761,7 +829,7 @@ export function createApp(
           "Card payments have not been configured. Choose vouchers or contact the cafe.",
           503,
         );
-        const url = await checkout(d, c, user, origin + prefix);
+        const url = await checkout(d, c, user, paymentAppUrl(req, res));
         res.json({
           url,
           checkoutId: c.id,
@@ -877,7 +945,7 @@ export function createApp(
       assert(store, "Cafe not found.", 404);
       if (store.paymentProvider === "square")
         return res.json({
-          url: await square.openForm(user, store.id, origin + prefix),
+          url: await square.openForm(user, store.id, paymentAppUrl(req, res)),
         });
     }
     assert(stripe, "Card payments have not been configured.", 503);

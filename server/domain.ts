@@ -372,13 +372,23 @@ export class Domain {
     await this.consumeCode(address, code);
     return this.signIn(address);
   }
-  async signInWithEmail(raw: unknown, password?: unknown) {
+  async signInWithEmail(
+    raw: unknown,
+    password?: unknown,
+    audience?: "admin" | "main",
+  ) {
     const address = email(raw);
     const result = await this.db.atomic(async () => {
       const stored = (await this.db.list<User>("users")).find(
         (u) => u.email === address,
       );
       if (!stored || stored.disabled) return null;
+      const isAdmin = this.accountUser(stored).role === "admin";
+      if (
+        (audience === "admin" && !isAdmin) ||
+        (audience === "main" && isAdmin)
+      )
+        return null;
       const credentials = await this.db.get<PasswordRecord>(
         "passwords",
         stored.id,

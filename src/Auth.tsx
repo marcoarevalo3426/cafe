@@ -5,7 +5,7 @@ import { Copy, Card, Btn, Field, ErrorText, Small, Link } from "./ui";
 import { api, setSession } from "./api";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
-export default function Auth() {
+export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
   const { data, refresh, nav, run, setStoreId, logout } = useApp();
   const [stage, setStage] = useState<"email" | "role">(
     data.user && !data.user.role ? "role" : "email",
@@ -82,7 +82,7 @@ export default function Auth() {
             <Copy
               style={{ fontSize: 20, fontWeight: "700", textAlign: "center" }}
             >
-              My Cafe
+              {adminOnly ? "My Cafe Admin" : "My Cafe"}
             </Copy>
             <Field
               label="Email"
@@ -139,7 +139,7 @@ export default function Auth() {
           setForgotVisible(false);
         }}
       />
-      {stage === "email" && (
+      {stage === "email" && !adminOnly && (
         <View
           style={{ position: "absolute", bottom: 24, alignItems: "center" }}
         >

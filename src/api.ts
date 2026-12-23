@@ -13,7 +13,10 @@ export async function api<T = any>(
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<T> {
-  const r = await fetch(`${apiBase}/api${path}`, {
+  const adminAuth =
+    process.env.CAFE_APP_SURFACE === "admin" &&
+    ["/auth/request", "/auth/forgot-password", "/bootstrap"].includes(path);
+  const r = await fetch(`${apiBase}/api${adminAuth ? "/admin" : ""}${path}`, {
     method: body === undefined ? "GET" : "POST",
     credentials: "include",
     headers: {

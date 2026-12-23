@@ -184,7 +184,7 @@ test("local Testing mode skips codes for designated emails, opens account choice
       403,
     );
     await setPasswordFixture(db, "marevalo@nepgroup.com");
-    const localSignIn = await post("/auth/request", {
+    const localSignIn = await post("/admin/auth/request", {
       email: "marevalo@nepgroup.com",
       password: TEST_PASSWORD,
     });
@@ -218,14 +218,17 @@ test("local sign-in requires existing account passwords and preserves their role
     ["marevalo@nepgroup.com", "admin"],
   ] as const) {
     await setPasswordFixture(db, email);
-    const response = await fetch(base + "/auth/request", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Cafe-Client": "native",
+    const response = await fetch(
+      base + (role === "admin" ? "/admin/auth/request" : "/auth/request"),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Cafe-Client": "native",
+        },
+        body: JSON.stringify({ email, password: TEST_PASSWORD }),
       },
-      body: JSON.stringify({ email, password: TEST_PASSWORD }),
-    });
+    );
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.user.role, role);
@@ -363,7 +366,7 @@ test("public requests cannot expose Testing mode or reuse a local test session",
     assert.equal(bootstrap.data.testingModeAvailable, false);
     assert.equal(bootstrap.data.user, null);
     await setPasswordFixture(db, "marevalo@nepgroup.com");
-    const request = await send("/auth/request", {
+    const request = await send("/admin/auth/request", {
       email: "marevalo@nepgroup.com",
       password: TEST_PASSWORD,
     });

@@ -143,9 +143,13 @@ test("HTTP role endpoint only sets an initial account role and rejects switching
     for (const role of ["owner", "customer", "admin"])
       assert.equal((await post(session.token, role)).status, 409);
     const bootstrap = await (
-      await fetch(base + "/bootstrap", {
-        headers: { Authorization: `Bearer ${session.token}` },
-      })
+      await fetch(
+        base +
+          (session.user.role === "admin" ? "/admin/bootstrap" : "/bootstrap"),
+        {
+          headers: { Authorization: `Bearer ${session.token}` },
+        },
+      )
     ).json();
     assert.equal(bootstrap.user.role, session.user.role);
     assert.equal(bootstrap.accountRoles, undefined);

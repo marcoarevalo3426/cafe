@@ -1,14 +1,82 @@
-const path = require('node:path');
-const fs = require('node:fs');
-const HtmlWebpackPlugin = require('html-webpack-plugin');
-const webpack = require('webpack');
-const basePath=(process.env.APP_BASE_PATH??'').replace(/\/+$/,'');
-if(basePath&&!/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(basePath))throw new Error('Invalid APP_BASE_PATH.');
-module.exports = (_,argv) => ({
- entry:'./src/index.web.tsx', output:{path:path.resolve(__dirname,'dist'),filename:'assets/app.[contenthash].js',clean:true,publicPath:basePath+'/'},
- resolve:{extensions:['.web.tsx','.web.ts','.tsx','.ts','.web.js','.js'],alias:{'react-native$':'react-native-web'}},
- module:{rules:[{test:/\.[jt]sx?$/,exclude:/node_modules/,loader:'esbuild-loader',options:{loader:'tsx',target:'es2022'}}]},
- plugins:[{apply(compiler){compiler.hooks.afterEmit.tap('CopyPublicAssets',()=>{for(const folder of ['design','fonts','.well-known'])fs.cpSync(path.join(__dirname,'public',folder),path.join(__dirname,'dist',folder),{recursive:true});fs.copyFileSync(path.join(__dirname,'public/.well-known/apple-developer-merchantid-domain-association'),path.join(__dirname,'dist/apple-pay-domain-association.txt'));});}},new HtmlWebpackPlugin({template:'public/index.html',basePath:basePath+'/'}),new webpack.DefinePlugin({'process.env.NODE_ENV':JSON.stringify(argv.mode),'__DEV__':JSON.stringify(argv.mode!=='production'),'process.env.CAFE_STORE_ID':JSON.stringify(process.env.CAFE_STORE_ID??''),'process.env.APP_BASE_PATH':JSON.stringify(basePath)})],
- devServer:{hot:false,liveReload:true,port:8080,historyApiFallback:true,proxy:[{context:['/api','/health'],target:'http://127.0.0.1:4000'}]},
- performance:{maxEntrypointSize:800000,maxAssetSize:800000},devtool:argv.mode==='production'?'source-map':'eval-source-map'
-});
+const path = require("node:path");
+const fs = require("node:fs");
+const HtmlWebpackPlugin = require("html-webpack-plugin");
+const webpack = require("webpack");
+const basePath = (process.env.APP_BASE_PATH ?? "").replace(/\/+$/, "");
+if (basePath && !/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(basePath))
+  throw new Error("Invalid APP_BASE_PATH.");
+module.exports = (env = {}, argv) => {
+  const admin = env.admin === true || env.admin === "true";
+  const outputPath = path.resolve(__dirname, admin ? "dist-admin" : "dist");
+  return {
+    entry: admin ? "./src/index.admin.web.tsx" : "./src/index.web.tsx",
+    output: {
+      path: outputPath,
+      filename: "assets/app.[contenthash].js",
+      clean: true,
+      publicPath: basePath + "/",
+    },
+    resolve: {
+      extensions: [".web.tsx", ".web.ts", ".tsx", ".ts", ".web.js", ".js"],
+      alias: { "react-native$": "react-native-web" },
+    },
+    module: {
+      rules: [
+        {
+          test: /\.[jt]sx?$/,
+          exclude: /node_modules/,
+          loader: "esbuild-loader",
+          options: { loader: "tsx", target: "es2022" },
+        },
+      ],
+    },
+    plugins: [
+      {
+        apply(compiler) {
+          compiler.hooks.afterEmit.tap("CopyPublicAssets", () => {
+            for (const folder of ["design", "fonts", ".well-known"])
+              fs.cpSync(
+                path.join(__dirname, "public", folder),
+                path.join(outputPath, folder),
+                { recursive: true },
+              );
+            fs.copyFileSync(
+              path.join(
+                __dirname,
+                "public/.well-known/apple-developer-merchantid-domain-association",
+              ),
+              path.join(outputPath, "apple-pay-domain-association.txt"),
+            );
+          });
+        },
+      },
+      new HtmlWebpackPlugin({
+        template: "public/index.html",
+        basePath: basePath + "/",
+        appTitle: admin ? "My Cafe Admin" : "My Cafe",
+      }),
+      new webpack.DefinePlugin({
+        "process.env.CAFE_APP_SURFACE": JSON.stringify(
+          admin ? "admin" : "main",
+        ),
+        "process.env.NODE_ENV": JSON.stringify(argv.mode),
+        __DEV__: JSON.stringify(argv.mode !== "production"),
+        "process.env.CAFE_STORE_ID": JSON.stringify(
+          process.env.CAFE_STORE_ID ?? "",
+        ),
+        "process.env.APP_BASE_PATH": JSON.stringify(basePath),
+      }),
+    ],
+    devServer: {
+      hot: false,
+      liveReload: true,
+      port: admin ? 8081 : 8080,
+      historyApiFallback: true,
+      proxy: [
+        { context: ["/api", "/health"], target: "http://127.0.0.1:4000" },
+      ],
+    },
+    performance: { maxEntrypointSize: 800000, maxAssetSize: 800000 },
+    devtool: argv.mode === "production" ? "source-map" : "eval-source-map",
+  };
+};

@@ -1,0 +1,264 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  SafeAreaView,
+  ScrollView,
+  View,
+} from "react-native";
+import { AppContext, type AppContextValue } from "./context";
+import { api, initializeSession, setSession } from "./api";
+import { prepareFonts, checkoutParams, clearCheckoutParams } from "./platform";
+import type {
+  Bootstrap,
+  PendingVoucherPurchase,
+  VoucherPurchaseConfirmation,
+} from "./types";
+import Auth from "./Auth";
+import Admin from "./Admin";
+import { Profile, Settings, PaymentMethods } from "./Account";
+import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
+import AppLogo from "./AppLogo";
+import { Btn, Copy, Dialog, Heading, Row } from "./ui";
+
+const empty: Bootstrap = {
+  user: null,
+  stores: [],
+  menu: [],
+  orders: [],
+  vouchers: [],
+  templates: [],
+  cards: [],
+  demo: false,
+  paymentsEnabled: false,
+};
+const pages = [
+  "Management",
+  "Vouchers",
+  "Generate vouchers",
+  "Payment method",
+  "Profile",
+  "Settings",
+];
+
+export default function AdminApp() {
+  const [data, setData] = useState(empty);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState("Management");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [purchase, setPurchase] = useState<PendingVoucherPurchase | null>(null);
+  const [confirmation, setConfirmation] =
+    useState<VoucherPurchaseConfirmation | null>(null);
+  const [storeId, setStoreId] = useState("");
+  const lock = useRef(false);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollToTop = useCallback(
+    () => scroll.current?.scrollTo({ y: 0, animated: false }),
+    [],
+  );
+  const nav = useCallback(
+    (next: string) => {
+      setPage(
+        pages.includes(next) ||
+          ["Review voucher order", "Voucher confirmation"].includes(next)
+          ? next
+          : "Management",
+      );
+      scrollToTop();
+    },
+    [scrollToTop],
+  );
+  const refresh = useCallback(async () => {
+    const next = await api<Bootstrap>("/bootstrap");
+    if (next.user && next.user.role !== "admin")
+      throw new Error("Administrator access is required.");
+    setData(next);
+  }, []);
+  const run: AppContextValue["run"] = useCallback(async (fn, success) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const result = await fn();
+      if (success) setMessage(success);
+      return result;
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Please try again.");
+      return undefined;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }, []);
+  const logout = useCallback(async () => {
+    await api("/auth/logout", {});
+    await setSession(null);
+    setData(empty);
+    setPage("Management");
+    setPurchase(null);
+    setConfirmation(null);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([initializeSession(), prepareFonts()])
+      .then(() => {
+        if (active) return refresh();
+      })
+      .catch((error) => {
+        if (active) setMessage(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (!data.user) return;
+    const params = checkoutParams();
+    if (!params.checkout && !params.cancelled) return;
+    clearCheckoutParams();
+    void run(async () => {
+      if (params.cancelled) {
+        await api("/checkout/cancel", { id: params.cancelled });
+        setMessage("Payment cancelled.");
+      } else if (params.checkout) {
+        const checkout = await api(`/checkout/${params.checkout}`);
+        if (
+          checkout.purchase &&
+          (checkout.status === "fulfilled" || checkout.purchase.pendingCash)
+        ) {
+          setConfirmation(checkout.purchase);
+          nav("Voucher confirmation");
+        } else {
+          nav("Vouchers");
+          if (checkout.status !== "fulfilled")
+            setMessage(
+              "Payment is still pending. Check your vouchers shortly.",
+            );
+        }
+      }
+      await refresh();
+    });
+  }, [data.user?.id, nav, refresh, run]);
+  const reviewVoucherPurchase = (next: PendingVoucherPurchase) => {
+    setPurchase(next);
+    nav("Review voucher order");
+  };
+  const value: AppContextValue = {
+    data,
+    refresh,
+    nav,
+    run,
+    logout,
+    notice: setMessage,
+    page,
+    scrollToTop,
+    goBack: () => {
+      nav("Management");
+      return true;
+    },
+    reviewVoucherPurchase,
+    voucherConfirmation: confirmation,
+    setVoucherConfirmation: setConfirmation,
+    storeId,
+    setStoreId,
+    ownerReport: null,
+    setOwnerReport: () => {},
+    selectedItem: null,
+    setSelectedItem: () => {},
+    cart: [],
+    setCart: () => {},
+    lastOrder: null,
+    setLastOrder: () => {},
+  };
+  let content: React.ReactNode = <Admin />;
+  if (page === "Profile") content = <Profile />;
+  else if (page === "Settings") content = <Settings />;
+  else if (page === "Payment method") content = <PaymentMethods />;
+  else if (page === "Vouchers") content = <Vouchers />;
+  else if (page === "Generate vouchers") content = <GenerateVouchers />;
+  else if (page === "Review voucher order" && purchase)
+    content = <GenerateVouchers key={purchase.id} purchase={purchase} />;
+  else if (page === "Voucher confirmation") content = <VoucherConfirmation />;
+  return (
+    <AppContext.Provider value={value}>
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: data.user ? "#fff" : "#e8e8e8" }}
+      >
+        {loading ? (
+          <View
+            style={{
+              flex: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 16,
+            }}
+          >
+            <ActivityIndicator color="#000" />
+            <Copy>Loading My Cafe Admin</Copy>
+          </View>
+        ) : !data.user ? (
+          <Auth adminOnly />
+        ) : (
+          <>
+            <View
+              style={{
+                padding: 24,
+                gap: 16,
+                borderBottomWidth: 1,
+                borderColor: "#ddd",
+              }}
+            >
+              {!!data.appLogo && (
+                <AppLogo uri={data.appLogo} label="App logo" maxWidth={180} />
+              )}
+              <Heading>My Cafe Admin</Heading>
+              <Row style={{ flexWrap: "wrap" }}>
+                {pages.map((item) => (
+                  <Btn
+                    key={item}
+                    small
+                    outline={page !== item}
+                    selected={page === item}
+                    onPress={() => nav(item)}
+                  >
+                    {item}
+                  </Btn>
+                ))}
+                <Btn small outline onPress={() => void run(logout)}>
+                  Log out
+                </Btn>
+              </Row>
+            </View>
+            <ScrollView
+              ref={scroll}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ flexGrow: 1 }}
+            >
+              <View
+                style={{ width: "100%", maxWidth: 1200, alignSelf: "center" }}
+              >
+                {content}
+              </View>
+            </ScrollView>
+          </>
+        )}
+        <Dialog
+          visible={!!message}
+          title="My Cafe Admin"
+          onClose={() => setMessage("")}
+        >
+          <Copy>{message}</Copy>
+          <Btn onPress={() => setMessage("")}>OK</Btn>
+        </Dialog>
+        {busy && (
+          <View style={{ position: "absolute", bottom: 24, right: 24 }}>
+            <ActivityIndicator color="#000" />
+          </View>
+        )}
+      </SafeAreaView>
+    </AppContext.Provider>
+  );
+}

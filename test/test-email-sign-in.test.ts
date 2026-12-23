@@ -56,7 +56,7 @@ for (const production of [false, true]) {
     });
     let cookies: string[] = [];
     const request = async (path: string, body?: unknown, native = false) => {
-      if (path === "/auth/request" && body)
+      if (path.endsWith("/auth/request") && body)
         body = { ...(body as any), password: TEST_PASSWORD };
       const response = (await http(
         {
@@ -120,16 +120,19 @@ for (const production of [false, true]) {
       for (const email of [exemptEmail, "marevalo@nepgroup.com"]) {
         cookies = [];
         await setPasswordFixture(db, email);
-        const login = await request("/auth/request", { email });
+        const login = await request("/admin/auth/request", { email });
         assert.equal(login.status, 200);
         assert.equal(login.body.user.role, "admin");
         assert.equal(
-          (await request("/bootstrap")).body.accountRoles,
+          (await request("/admin/bootstrap")).body.accountRoles,
           undefined,
         );
         for (const role of ["admin", "customer", "owner"])
           assert.equal((await request("/auth/role", { role })).status, 409);
-        assert.equal((await request("/bootstrap")).body.user.role, "admin");
+        assert.equal(
+          (await request("/admin/bootstrap")).body.user.role,
+          "admin",
+        );
       }
       cookies = [];
       await setPasswordFixture(db, "new@example.com");

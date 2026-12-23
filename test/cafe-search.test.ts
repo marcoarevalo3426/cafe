@@ -53,17 +53,19 @@ test("customer navigation keeps Vouchers accessible without credit and moves Buy
     "My Cafe",
     "Buy Vouchers",
   ]);
-  for (const role of ["owner", "customer", "admin"] as const) {
+  for (const role of ["owner", "customer"] as const) {
     const user = { role } as User;
     const noCredit = navigationItems({ user, vouchers: [] });
     assert.equal(noCredit.includes("Vouchers"), role === "customer");
-    assert.equal(noCredit.includes("Buy Vouchers"), role === "admin");
-    if (role === "admin")
-      assert.ok(noCredit.indexOf("Buy Vouchers") < noCredit.indexOf("Settings"));
+    assert.equal(noCredit.includes("Buy Vouchers"), false);
     assert.ok(
       navigationItems({ user, vouchers: [{} as any] }).includes("Vouchers"),
     );
   }
+  assert.deepEqual(
+    navigationItems({ user: { role: "admin" } as User, vouchers: [{} as any] }),
+    [],
+  );
 });
 test("cafe geocoding caches public addresses, invalidates changed addresses and tolerates provider outages", async (t) => {
   const db = new Database();

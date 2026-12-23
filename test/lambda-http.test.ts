@@ -125,16 +125,23 @@ test("API account selection trusts the signed-in session and restricts Admin to 
     ]) {
       cookies = [];
       await setPasswordFixture(db, email);
-      const login = await request("/auth/request", {
-        email,
-        password: TEST_PASSWORD,
-      });
+      const login = await request(
+        email === "ordinary@example.com"
+          ? "/auth/request"
+          : "/admin/auth/request",
+        {
+          email,
+          password: TEST_PASSWORD,
+        },
+      );
       assert.equal(login.status, 200);
       assert.equal(
         login.body.user.role,
         email === "ordinary@example.com" ? undefined : "admin",
       );
-      const bootstrap = await request("/bootstrap");
+      const bootstrap = await request(
+        email === "ordinary@example.com" ? "/bootstrap" : "/admin/bootstrap",
+      );
       const allowed = email !== "ordinary@example.com";
       assert.equal(bootstrap.body.accountRoles, undefined);
       assert.equal(
@@ -159,7 +166,7 @@ test("API account selection trusts the signed-in session and restricts Admin to 
           (await request("/admin", { action: "settings", price: 1 })).status,
           200,
         );
-        assert.ok((await request("/bootstrap")).body.users);
+        assert.ok((await request("/admin/bootstrap")).body.users);
       }
     }
   } finally {

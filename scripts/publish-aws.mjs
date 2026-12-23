@@ -2,7 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export async function publishWebsite(result) {
+export async function publishWebsite(
+  result,
+  {
+    branch = "test",
+    archive = "build/website.zip",
+    metadataPath = ".aws-deployment.json",
+  } = {},
+) {
   const run = (args) =>
     JSON.parse(
       execFileSync(
@@ -18,7 +25,7 @@ export async function publishWebsite(result) {
     throw new Error(
       "Select the deployment's expected AWS account before publishing.",
     );
-  const app = ["--app-id", result.AppId, "--branch-name", "test"];
+  const app = ["--app-id", result.AppId, "--branch-name", branch];
   const deadline = Date.now() + 15 * 60_000;
   const pause = () => new Promise((resolve) => setTimeout(resolve, 8000));
   console.log("Waiting for any previous Amplify publication to finish.");
@@ -42,7 +49,7 @@ export async function publishWebsite(result) {
   const upload = run(["amplify", "create-deployment", ...app]);
   const response = await fetch(upload.zipUploadUrl, {
     method: "PUT",
-    body: await readFile("build/website.zip"),
+    body: await readFile(archive),
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok)
@@ -56,7 +63,7 @@ export async function publishWebsite(result) {
   ]);
   const jobId = started.jobSummary.jobId;
   await writeFile(
-    ".aws-deployment.json",
+    metadataPath,
     JSON.stringify({ ...result, jobId }, null, 2) + "\n",
   );
   console.log(`Publishing ${result.Website} (job ${jobId}).`);

@@ -6,9 +6,7 @@ export const homePage = (data: Pick<Bootstrap, "user">) =>
       ? "Sign up"
       : data.user.role === "owner"
         ? "Orders"
-        : data.user.role === "admin"
-          ? "Management"
-          : "My Cafe";
+        : "My Cafe";
 export const publicPages = [
   "FAQ",
   "Register my business",
@@ -26,20 +24,17 @@ export const publicPages = [
 export function navigationItems(data: Pick<Bootstrap, "user" | "vouchers">) {
   if (!data.user) return ["My Cafe", "Buy Vouchers"];
   const role = data.user.role;
+  if (role === "admin") return [];
   const first =
     role === "owner"
       ? ["Orders", "Menu", "Profile"]
-      : role === "admin"
-        ? ["Management", "Profile"]
-        : ["My Cafe", "Order history", "Profile", "Payment method"];
+      : ["My Cafe", "Order history", "Profile", "Payment method"];
   return [
     ...first,
     ...(role === "customer" || data.vouchers.length ? ["Vouchers"] : []),
     ...(role === "owner" || role === "customer" ? [] : ["Buy Vouchers"]),
     "Settings",
-    ...(role === "admin"
-      ? []
-      : [role === "owner" ? "Feedback" : "Send feedback"]),
+    role === "owner" ? "Feedback" : "Send feedback",
     ...(role === "owner" ? ["How to use"] : []),
   ];
 }

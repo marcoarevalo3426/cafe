@@ -64,7 +64,6 @@ import {
 import { homePage as home, publicPages, navigationItems } from "./navigation";
 import { scopeCafeBootstrap } from "./cafe-scope";
 import { Profile, Settings, PaymentMethods, Feedback } from "./Account";
-import Admin from "./Admin";
 import { SquareIntegrationPage } from "./CafeSettings";
 import { APP_NAME, APP_LOADING_TEXT } from "./brand";
 import { reorderCart } from "./reorder";
@@ -341,8 +340,7 @@ export default function App() {
         `Some items or their selected options are no longer available and weren't added: ${unavailable.join(", ")}. Please review your cart.`,
       );
   }
-  const owner = data.user?.role === "owner",
-    admin = data.user?.role === "admin";
+  const owner = data.user?.role === "owner";
   const headerLogo = owner
     ? data.stores.find((store) => store.id === data.user?.storeId)?.logo ||
       data.appLogo
@@ -508,8 +506,8 @@ export default function App() {
     case "Review voucher order":
       content =
         selectedVoucherPurchase &&
-        (admin ||
-          (owner && selectedVoucherPurchase.storeId === data.user?.storeId)) ? (
+        owner &&
+        selectedVoucherPurchase.storeId === data.user?.storeId ? (
           <GenerateVouchers
             key={selectedVoucherPurchase.id}
             purchase={selectedVoucherPurchase}
@@ -539,9 +537,6 @@ export default function App() {
     case "Send feedback":
     case "Submit feedback":
       content = <Feedback />;
-      break;
-    case "Management":
-      content = <Admin />;
       break;
     case "Payment integration": {
       const cafe = data.stores.find((store) => store.id === data.user?.storeId);
@@ -770,13 +765,7 @@ export default function App() {
                   <View
                     style={{
                       width: "100%",
-                      maxWidth: desktop
-                        ? page === "Orders"
-                          ? 700
-                          : page === "Management"
-                            ? 1200
-                            : 760
-                        : 760,
+                      maxWidth: desktop ? (page === "Orders" ? 700 : 760) : 760,
                       alignSelf: "center",
                       flex: 1,
                     }}

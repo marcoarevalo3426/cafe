@@ -33,3 +33,6 @@ migration-bundles/
 
 # Generated promotion flyer previews.
 output/pdf/
+
+dist-admin/
+.aws-admin-deployment.json

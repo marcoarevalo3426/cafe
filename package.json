@@ -30,7 +30,9 @@
     "deploy:aws": "npm run build:aws && node scripts/deploy-aws.mjs",
     "bundle:aws": "node scripts/export-aws-migration.mjs",
     "restore:aws": "node scripts/restore-aws-account.mjs",
-    "test:dynamodb": "node scripts/test-dynamodb.mjs"
+    "test:dynamodb": "node scripts/test-dynamodb.mjs",
+    "build:admin": "webpack --mode production --env admin",
+    "web:admin": "webpack serve --mode development --host 127.0.0.1 --env admin"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1169.0",
