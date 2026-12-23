@@ -2,13 +2,19 @@
 
 Product name: **My Cafe**.
 
-Website: https://test.d3idc72t6c10wy.amplifyapp.com
+Website: https://mylocalcafe.online
+
+Admin portal: https://production.d38naj8x9pabp.amplifyapp.com (`my-cafe-admin`).
+
+Original main Amplify URL: https://test.d3idc72t6c10wy.amplifyapp.com
 
 Amplify app name: `my-cafe`.
 
 Account: `337221602016` (AnchorTag). Profile: `anchortag`. Region: `ap-southeast-2` (Sydney). Stack: `anchortag-cafe-production`; private artifact stack: `anchortag-cafe-production-artifacts`. Active DynamoDB table: `nep-anchortag-cafe-production-data`.
 
 This is the current production target. The notes below also document the original NEP test deployment and its migration history. That older deployment is separate from AnchorTag. Always verify the account and use the AnchorTag profile for current production releases.
+
+The main site serves customers and owners; admin sign-in, management screens and account recovery are isolated in the admin portal. Both Amplify apps proxy to the same API and encrypted DynamoDB table. See [admin deployment](ADMIN-PORTAL.md) and [password storage](PASSWORD-STORAGE.md).
 
 ## Design and cost
 

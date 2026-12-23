@@ -17,7 +17,7 @@ mutation retains its server-side role checks. Cookies are HTTPS-only, HttpOnly a
 SameSite Strict, scoped independently by each production hostname.
 
 Admin password recovery and admin password-reset emails link to the admin host.
-Customer and owner emails continue to link to the main host. Admin voucher checkout
+Customer and owner emails continue to link to the main host. Recovery requests sent to the wrong portal return the generic response without generating credentials or email. Admin voucher checkout
 and saved-card forms also return to the admin host.
 
 ## Build and run
@@ -61,3 +61,5 @@ alternate API origin for compatibility. Admin retains its separate hostname.
 Verify Route 53 delegation, certificate validation and the apex DNS target before
 considering the cutover complete. Preserve unrelated DNS records. Never point the
 custom main domain at the admin distribution or create a duplicate database.
+
+Current production: main https://mylocalcafe.online; admin https://production.d38naj8x9pabp.amplifyapp.com. The Route 53 zone and managed TLS association belong to the main app.

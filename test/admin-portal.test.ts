@@ -176,7 +176,20 @@ test("admin data requires admin role even with a valid customer/owner session, a
 });
 
 test("admin password recovery emails point back to the admin site and work with the same account", async (t) => {
-  const { d, db, admin, request } = await fixture(t);
+  const { d, db, admin, owner, request } = await fixture(t);
+  const mainAttempt = await request(
+    "/auth/forgot-password",
+    { email: admin.email },
+    "",
+    origin,
+  );
+  assert.equal(mainAttempt.status, 200);
+  const ownerAttempt = await request("/admin/auth/forgot-password", {
+    email: owner.email,
+  });
+  assert.equal(ownerAttempt.status, 200);
+  assert.equal((await db.list("passwordResets")).length, 0);
+  assert.equal((await db.list("jobs")).length, 0);
   const response = await request("/admin/auth/forgot-password", {
     email: admin.email,
   });

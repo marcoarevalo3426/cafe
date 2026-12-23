@@ -59,6 +59,8 @@ import {
   recoveryPasswordRecord,
   type PasswordResetRecord,
   passwordMatches,
+  passwordNeedsUpgrade,
+  upgradedPasswordRecord,
   temporaryPassword,
   type PasswordRecord,
 } from "./passwords";
@@ -399,8 +401,14 @@ export class Domain {
         (!credentials.recoveryExpiresAt ||
           (credentials.recoveryExpiresAt > now &&
             (credentials.failedAttempts ?? 0) < 5));
-      if (activeCredential && (await passwordMatches(credentials, password)))
+      if (activeCredential && (await passwordMatches(credentials, password))) {
+        if (passwordNeedsUpgrade(credentials))
+          await this.db.put(
+            "passwords",
+            await upgradedPasswordRecord(credentials, password as string),
+          );
         return this.createSession(stored);
+      }
       if (
         credentials?.recoveryExpiresAt &&
         credentials.recoveryExpiresAt > now &&
@@ -423,11 +431,16 @@ export class Domain {
         /^\d{7}$/.test(password)
       ) {
         if (await passwordMatches(reset, password)) {
+          const accepted = passwordNeedsUpgrade(reset)
+            ? await upgradedPasswordRecord(reset, password)
+            : reset;
           await this.revokeSessions(stored.id);
           await this.db.put<PasswordRecord>("passwords", {
             id: stored.id,
-            salt: reset.salt,
-            hash: reset.hash,
+            salt: accepted.salt,
+            hash: accepted.hash,
+            algorithm: accepted.algorithm,
+            version: accepted.version,
             temporary: true,
             recoveryExpiresAt: reset.expires,
             failedAttempts: 0,
@@ -450,6 +463,7 @@ export class Domain {
   async requestPasswordRecovery(
     raw: unknown,
     appUrl: string,
+    audience?: "admin" | "main",
   ): Promise<PasswordRecoveryResult> {
     const address = email(raw);
     accountLinks(appUrl);
@@ -464,6 +478,12 @@ export class Domain {
         message: PASSWORD_RECOVERY_MESSAGE,
       };
       if (!user || user.disabled) return response;
+      const isAdmin = this.accountUser(user).role === "admin";
+      if (
+        (audience === "admin" && !isAdmin) ||
+        (audience === "main" && isAdmin)
+      )
+        return response;
       const now = Date.now();
       const previous = await this.db.get<PasswordResetRecord>(
         "passwordResets",

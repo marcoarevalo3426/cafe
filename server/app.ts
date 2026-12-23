@@ -227,6 +227,7 @@ export function createApp(
       const result = await d.requestPasswordRecovery(
         req.body?.email,
         origin + prefix,
+        "main",
       );
       res.json({
         ok: true,
@@ -285,6 +286,7 @@ export function createApp(
       const result = await d.requestPasswordRecovery(
         req.body?.email,
         adminOrigin,
+        "admin",
       );
       res.json({
         ok: true,
