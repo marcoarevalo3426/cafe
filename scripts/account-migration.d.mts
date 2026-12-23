@@ -11,6 +11,7 @@ export function restoreTransaction(
   rows: Records,
 ): { TransactItems: any[]; ClientRequestToken: string };
 export function pausedTemplate(template: any): any;
+export function runtimeTableName(template: any, stack: string): string;
 export function scanTable(
   call: (args: string[]) => any,
   table: string,

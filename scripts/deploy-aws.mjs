@@ -15,7 +15,7 @@ const run = (args, options = {}) =>
     ...options,
   });
 const json = (args) => JSON.parse(run(args));
-const deploy = (name, file, params = []) =>
+const deploy = (name, file, params = [], templateBucket) =>
   run(
     [
       "cloudformation",
@@ -27,6 +27,9 @@ const deploy = (name, file, params = []) =>
       "--capabilities",
       "CAPABILITY_IAM",
       "--no-fail-on-empty-changeset",
+      ...(templateBucket
+        ? ["--s3-bucket", templateBucket, "--s3-prefix", "cloudformation"]
+        : []),
       "--tags",
       `Project=${stack}`,
       ...(params.length ? ["--parameter-overrides", ...params] : []),
@@ -140,12 +143,17 @@ run([
 console.log(
   "Deploying Amplify website, Lambda API and DynamoDB test database.",
 );
-deploy(stack, process.env.CAFE_TEMPLATE_FILE ?? "infra/aws-test.json", [
-  `ArtifactBucket=${bucket}`,
-  `ArtifactKey=${key}`,
-  `ConfigurationParameter=${parameter}`,
-  `TestEmailSignIn=${process.env.TEST_EMAIL_SIGN_IN ?? env.TEST_EMAIL_SIGN_IN ?? "disabled"}`,
-]);
+deploy(
+  stack,
+  process.env.CAFE_TEMPLATE_FILE ?? "infra/aws-test.json",
+  [
+    `ArtifactBucket=${bucket}`,
+    `ArtifactKey=${key}`,
+    `ConfigurationParameter=${parameter}`,
+    `TestEmailSignIn=${process.env.TEST_EMAIL_SIGN_IN ?? env.TEST_EMAIL_SIGN_IN ?? "disabled"}`,
+  ],
+  bucket,
+);
 const result = {
   account,
   region,

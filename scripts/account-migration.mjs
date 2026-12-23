@@ -180,6 +180,28 @@ export function pausedTemplate(template) {
   return copy;
 }
 
+export function runtimeTableName(template, stack) {
+  const logicalId = template.Outputs?.Table?.Value?.Ref;
+  const resource = template.Resources?.[logicalId];
+  assert.equal(
+    resource?.Type,
+    "AWS::DynamoDB::Table",
+    "Missing active database output.",
+  );
+  const name = resource.Properties?.TableName;
+  const resolved =
+    typeof name === "string"
+      ? name
+      : typeof name?.["Fn::Sub"] === "string"
+        ? name["Fn::Sub"].replaceAll("${AWS::StackName}", stack)
+        : "";
+  assert(
+    /^[A-Za-z0-9_.-]{3,255}$/.test(resolved),
+    "Unsupported active table name.",
+  );
+  return resolved;
+}
+
 export async function scanTable(call, table) {
   const items = [];
   let cursor;

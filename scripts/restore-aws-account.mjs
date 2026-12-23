@@ -10,6 +10,7 @@ import {
   pausedTemplate,
   restoreTransaction,
   scanTable,
+  runtimeTableName,
 } from "./account-migration.mjs";
 import { verifyManifest } from "./migration-archive.mjs";
 import { publishWebsite } from "./publish-aws.mjs";
@@ -69,7 +70,7 @@ async function main() {
     ),
     "Destination stack names are already in use. Choose fresh names; existing apps are never overwritten.",
   );
-  const table = `nep-${values.stack}-data`;
+  const table = runtimeTableName(template, values.stack);
   const tables = call(["dynamodb", "list-tables"]).TableNames ?? [];
   assert(
     !tables.includes(table),
@@ -201,6 +202,10 @@ async function main() {
       values.stack,
       "--template-file",
       "infra/aws-test.json",
+      "--s3-bucket",
+      destination.bucket,
+      "--s3-prefix",
+      "cloudformation",
       "--capabilities",
       "CAPABILITY_IAM",
       "--no-fail-on-empty-changeset",

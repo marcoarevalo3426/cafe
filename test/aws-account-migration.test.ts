@@ -10,6 +10,7 @@ import {
   restoreTransaction,
   pausedTemplate,
   consistentSnapshot,
+  runtimeTableName,
 } from "../scripts/account-migration.mjs";
 import {
   seal,
@@ -18,6 +19,45 @@ import {
   sha256,
   verifyManifest,
 } from "../scripts/migration-archive.mjs";
+
+test("restore follows the active table output for current and older templates", async () => {
+  const template = JSON.parse(await readFile("infra/aws-test.json", "utf8"));
+  assert.equal(
+    runtimeTableName(template, "anchortag-cafe-production"),
+    "anchortag-cafe-production-data",
+  );
+  template.Outputs.Table.Value.Ref = "TestData";
+  assert.equal(runtimeTableName(template, "old-stack"), "nep-old-stack-data");
+  template.Resources.TestData.Properties.TableName = {
+    "Fn::Sub": "${Unknown}-data",
+  };
+  assert.throws(() => runtimeTableName(template, "fresh-stack"));
+});
+
+test("all production writers and roles use the active shared table while rollback tables stay retained", async () => {
+  const template = JSON.parse(await readFile("infra/aws-test.json", "utf8"));
+  for (const name of ["ApiFunction", "WorkerFunction", "MonitorFunction"]) {
+    const env = template.Resources[name].Properties.Environment.Variables;
+    assert.deepEqual(env.DYNAMODB_TABLE, { Ref: "ProductionData" });
+    assert.deepEqual(env.MONITORING_TABLE, { Ref: "ProductionData" });
+  }
+  for (const name of ["RuntimeRole", "WorkerRole", "MonitorRole"]) {
+    const statements =
+      template.Resources[name].Properties.Policies[0].PolicyDocument.Statement;
+    assert.deepEqual(
+      statements.find((s: any) => s.Sid === "TestDatabase").Resource,
+      { "Fn::GetAtt": ["ProductionData", "Arn"] },
+    );
+  }
+  for (const name of ["Data", "TestData", "ProductionData"]) {
+    assert.equal(template.Resources[name].DeletionPolicy, "Retain");
+    assert.equal(template.Resources[name].UpdateReplacePolicy, "Retain");
+    assert.equal(
+      template.Resources[name].Properties.SSESpecification.SSEEnabled,
+      true,
+    );
+  }
+});
 
 test("migration archive authenticates data and rejects wrong keys and tampering", () => {
   const key = "a".repeat(43),

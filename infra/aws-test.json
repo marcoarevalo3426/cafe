@@ -73,7 +73,7 @@
       "UpdateReplacePolicy": "Retain",
       "Metadata": {
         "com.aws.cloudformation.Context": {
-          "why": "Original database retained as an inactive rollback copy after verified migration; runtime uses TestData",
+          "why": "Original inactive database retained for rollback; runtime uses ProductionData",
           "must": [
             "Keep revision conditions and pk/sk schema; retained on stack deletion"
           ]
@@ -249,7 +249,7 @@
                   ],
                   "Resource": {
                     "Fn::GetAtt": [
-                      "TestData",
+                      "ProductionData",
                       "Arn"
                     ]
                   }
@@ -356,7 +356,7 @@
           "must": [
             "Local demo must remain disabled",
             "Guest sessions access only order checkout/status; account and card management require an account; passwords stay server-side",
-            "Admin and main sites share this function and TestData; allow only their explicitly configured origins"
+            "Admin and main sites share this function and ProductionData; allow only their explicitly configured origins"
           ]
         }
       },
@@ -391,7 +391,7 @@
             "NODE_ENV": "production",
             "DEV_DEMO": "0",
             "DYNAMODB_TABLE": {
-              "Ref": "TestData"
+              "Ref": "ProductionData"
             },
             "CONFIG_PARAMETER": {
               "Ref": "ConfigurationParameter"
@@ -432,7 +432,7 @@
               "Ref": "HttpApi"
             },
             "MONITORING_TABLE": {
-              "Ref": "TestData"
+              "Ref": "ProductionData"
             },
             "MONITORING_BUDGET_NAME": {
               "Ref": "MonitoringBudgetName"
@@ -461,7 +461,7 @@
           "must": [
             "Local demo must remain disabled",
             "Worker concurrency must remain one",
-            "Admin and main sites share this function and TestData; allow only their explicitly configured origins"
+            "Admin and main sites share this function and ProductionData; allow only their explicitly configured origins"
           ]
         }
       },
@@ -496,7 +496,7 @@
             "NODE_ENV": "production",
             "DEV_DEMO": "0",
             "DYNAMODB_TABLE": {
-              "Ref": "TestData"
+              "Ref": "ProductionData"
             },
             "CONFIG_PARAMETER": {
               "Ref": "ConfigurationParameter"
@@ -534,7 +534,7 @@
               "Ref": "HttpApi"
             },
             "MONITORING_TABLE": {
-              "Ref": "TestData"
+              "Ref": "ProductionData"
             },
             "MONITORING_BUDGET_NAME": {
               "Ref": "MonitoringBudgetName"
@@ -676,7 +676,7 @@
       "UpdateReplacePolicy": "Retain",
       "Metadata": {
         "com.aws.cloudformation.Context": {
-          "why": "Named low-cost live test database; existing data migrated and verified before runtime cutover",
+          "why": "Previous prefixed production table retained as an inactive rollback copy after verified cutover to ProductionData",
           "must": [
             "Keep revision conditions and pk/sk schema; retained on stack deletion"
           ]
@@ -898,7 +898,7 @@
                   ],
                   "Resource": {
                     "Fn::GetAtt": [
-                      "TestData",
+                      "ProductionData",
                       "Arn"
                     ]
                   }
@@ -1002,7 +1002,7 @@
             "NODE_ENV": "production",
             "DEV_DEMO": "0",
             "DYNAMODB_TABLE": {
-              "Ref": "TestData"
+              "Ref": "ProductionData"
             },
             "CONFIG_PARAMETER": {
               "Ref": "ConfigurationParameter"
@@ -1040,7 +1040,7 @@
               "Ref": "HttpApi"
             },
             "MONITORING_TABLE": {
-              "Ref": "TestData"
+              "Ref": "ProductionData"
             },
             "MONITORING_BUDGET_NAME": {
               "Ref": "MonitoringBudgetName"
@@ -1493,7 +1493,7 @@
                   ],
                   "Resource": {
                     "Fn::GetAtt": [
-                      "TestData",
+                      "ProductionData",
                       "Arn"
                     ]
                   }
@@ -1525,6 +1525,59 @@
             }
           }
         ]
+      }
+    },
+    "ProductionData": {
+      "Type": "AWS::DynamoDB::Table",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Active shared production database with stack-based naming and no legacy prefix",
+          "must": [
+            "Copy and verify all source items while every writer is paused before switching runtime references",
+            "Keep pk/sk schema, encryption, on-demand limits and retention; main/admin/API/worker/monitor share this table"
+          ]
+        }
+      },
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "sk",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "sk",
+            "KeyType": "RANGE"
+          }
+        ],
+        "SSESpecification": {
+          "SSEEnabled": true
+        },
+        "OnDemandThroughput": {
+          "MaxReadRequestUnits": 1000,
+          "MaxWriteRequestUnits": 1000
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "cafe-test"
+          }
+        ],
+        "TableName": {
+          "Fn::Sub": "${AWS::StackName}-data"
+        }
       }
     }
   },
@@ -1562,9 +1615,9 @@
       }
     },
     "Table": {
-      "Description": "DynamoDB test database",
+      "Description": "Active shared production DynamoDB database",
       "Value": {
-        "Ref": "TestData"
+        "Ref": "ProductionData"
       }
     },
     "Worker": {
@@ -1604,6 +1657,12 @@
       "Description": "Background monitoring and emergency-alert Lambda",
       "Value": {
         "Ref": "MonitorFunction"
+      }
+    },
+    "PreviousTable": {
+      "Description": "Inactive prefixed production table retained for migration rollback",
+      "Value": {
+        "Ref": "TestData"
       }
     }
   }

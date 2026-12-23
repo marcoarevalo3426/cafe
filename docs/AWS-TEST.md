@@ -10,7 +10,9 @@ Original main Amplify URL: https://test.d3idc72t6c10wy.amplifyapp.com
 
 Amplify app name: `my-cafe`.
 
-Account: `337221602016` (AnchorTag). Profile: `anchortag`. Region: `ap-southeast-2` (Sydney). Stack: `anchortag-cafe-production`; private artifact stack: `anchortag-cafe-production-artifacts`. Active DynamoDB table: `nep-anchortag-cafe-production-data`.
+Account: `337221602016` (AnchorTag). Profile: `anchortag`. Region: `ap-southeast-2` (Sydney). Stack: `anchortag-cafe-production`; private artifact stack: `anchortag-cafe-production-artifacts`. Active DynamoDB table: `anchortag-cafe-production-data`.
+
+The previous `nep-anchortag-cafe-production-data` table remains retained and managed as `TestData` for rollback. `ProductionData` is the active resource; API, outbox worker and monitoring use its table name and scoped IAM ARN. The main and Admin frontend URLs and shared API do not change. See [table migration](TABLE-MIGRATION.md).
 
 This is the current production target. The notes below also document the original NEP test deployment and its migration history. That older deployment is separate from AnchorTag. Always verify the account and use the AnchorTag profile for current production releases.
 
