@@ -18,6 +18,7 @@ import { api } from "./api";
 import { chooseFile, externalLink } from "./platform";
 import type { Store, SquareIntegrationStatus } from "./types";
 import AppLogo from "./AppLogo";
+import { TIER_IDS, TIER_LABELS, normalizeTier, cafePlan } from "./tiers";
 
 export function CafeSettings({
   store,
@@ -28,7 +29,7 @@ export function CafeSettings({
   onClose: () => void;
   onIntegration: (draft: Store) => void;
 }) {
-  const { run, refresh } = useApp();
+  const { data, run, refresh } = useApp();
   const [draft, setDraft] = useState({
     ...store,
     onlinePaymentsEnabled: store.onlinePaymentsEnabled ?? false,
@@ -111,6 +112,7 @@ export function CafeSettings({
         )}
         <Btn
           outline
+          disabled={!cafePlan(draft, data.tierPlans).brandedLogo}
           onPress={() =>
             void run(async () => {
               const file = await chooseFile("image/png,image/jpeg,image/webp");
@@ -131,12 +133,12 @@ export function CafeSettings({
         )}
         <Select
           label="Tier"
-          value={draft.tier}
+          value={normalizeTier(draft.tier)}
           onChange={(tier) => update({ tier: tier as Store["tier"] })}
-          options={[
-            { value: "free", label: "Free" },
-            { value: "paid", label: "Paid" },
-          ]}
+          options={TIER_IDS.map((id) => ({
+            value: id,
+            label: TIER_LABELS[id],
+          }))}
         />
         <Box style={{ gap: 8 }}>
           <Row>

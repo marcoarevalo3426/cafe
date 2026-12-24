@@ -59,6 +59,7 @@ export async function chooseBannerFile(): Promise<{
 }
 export async function chooseFile(
   accept: string,
+  maxBytes = 700000,
 ): Promise<{ name: string; text: string; data: string } | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -71,7 +72,7 @@ export async function chooseFile(
         resolve(null);
         return;
       }
-      if (file.size > 700000) {
+      if (file.size > maxBytes) {
         resolve({ name: file.name, text: "", data: "" });
         return;
       }
@@ -79,7 +80,7 @@ export async function chooseFile(
       reader.onload = async () =>
         resolve({
           name: file.name,
-          text: await file.text(),
+          text: file.type.startsWith("image/") ? "" : await file.text(),
           data: String(reader.result),
         });
       reader.readAsDataURL(file);

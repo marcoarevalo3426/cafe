@@ -1,5 +1,6 @@
 export type Role = "owner" | "customer" | "admin";
 export interface User {
+  tier?: import("./tiers").TierId;
   emailVerificationRequired?: boolean;
   emailVerifiedAt?: number;
   guest?: boolean;
@@ -31,7 +32,7 @@ export interface Store {
   currency: string;
   logo: string;
   banner?: string;
-  tier: "free" | "paid";
+  tier: import("./tiers").TierId | "free" | "paid";
   subscription: string;
   onlinePaymentsEnabled?: boolean;
   onlinePaymentsAvailable?: boolean;
@@ -57,6 +58,7 @@ export interface MenuGroup {
   variations: Variation[];
 }
 export interface MenuItem {
+  image?: string;
   id: string;
   storeId: string;
   category: string;
@@ -152,6 +154,7 @@ export interface VoucherPurchaseConfirmation {
   vouchers?: { code: string; balance: number; expiresAt: number }[];
 }
 export interface Bootstrap {
+  tierPlans?: import("./tiers").TierPlans;
   coffeeRewards?: CoffeeRewardProgress[];
   user: User | null;
   guest?: boolean;
@@ -172,7 +175,11 @@ export interface Bootstrap {
   feedback?: Feedback[];
   users?: User[];
   logs?: import("./error-logs").ErrorLog[];
-  settings?: { subscriptionPrice: number; defaultLogo?: string };
+  settings?: {
+    subscriptionPrice: number;
+    defaultLogo?: string;
+    tierPlans?: import("./tiers").TierPlans;
+  };
   builds?: { id: string; storeId: string; name: string; createdAt: number }[];
 }
 export interface CoffeeRewardProgress {

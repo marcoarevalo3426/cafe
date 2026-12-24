@@ -100,6 +100,9 @@ test("API account selection trusts the signed-in session and restricts Admin to 
         headers: {
           "content-type": "application/json",
           origin: "https://cafe.example.com",
+          ...(cookies.some((cookie) => cookie.startsWith("cafe_admin_session="))
+            ? { "x-cafe-surface": "admin" }
+            : {}),
         },
         requestContext: {
           http: {

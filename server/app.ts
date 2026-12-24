@@ -1,5 +1,6 @@
 import express from "express";
 import { BRAND_IDENTITY } from "../src/brand-logo";
+import { normalizeTier } from "../src/tiers";
 import { actorContext, actorFor } from "./monitoring";
 import { AwsMonitoring } from "./aws-monitoring";
 import { ALERT_EMAIL } from "../src/monitoring";
@@ -62,6 +63,15 @@ export function createApp(
       ? adminOrigin
       : origin + prefix;
   const app = express();
+  const sessionCookieName = (req: express.Request) => {
+    const path = req.originalUrl.split("?")[0];
+    return !production &&
+      (req.headers["x-cafe-surface"] === "admin" ||
+        path === prefix + "/api/admin" ||
+        path.startsWith(prefix + "/api/admin/"))
+      ? "cafe_admin_session"
+      : "cafe_session";
+  };
   const testingAvailable = (req: express.Request) =>
     d.demo &&
     !production &&
@@ -159,6 +169,8 @@ export function createApp(
   // a Buffer body and can otherwise appear complete before body-parser runs.
   // The Stripe route above must retain its raw body for signature verification.
   app.use("/api/profile/banner/prepare", express.json({ limit: "6mb" }));
+  app.use("/api/menu/image/prepare", express.json({ limit: "12mb" }));
+  app.use("/api/menu", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use(
     "/api",
@@ -186,7 +198,7 @@ export function createApp(
       res.setHeader("Access-Control-Allow-Credentials", "true");
       res.setHeader(
         "Access-Control-Allow-Headers",
-        "Content-Type, Authorization, X-Cafe-Client, Idempotency-Key",
+        "Content-Type, Authorization, X-Cafe-Client, X-Cafe-Surface, Idempotency-Key",
       );
       res.setHeader(
         "Access-Control-Allow-Methods",
@@ -201,11 +213,18 @@ export function createApp(
       return res.status(403).json({ error: "Origin not allowed." });
     res.setHeader("Cache-Control", "no-store");
     const bearer = req.headers.authorization?.replace(/^Bearer /, "");
-    const cookie = req.headers.cookie
-      ?.split(";")
-      .map((s) => s.trim())
-      .find((s) => s.startsWith("cafe_session="))
-      ?.slice(13);
+    const cookieName = sessionCookieName(req);
+    const readCookie = (name: string) =>
+      req.headers.cookie
+        ?.split(";")
+        .map((s) => s.trim())
+        .find((s) => s.startsWith(name + "="))
+        ?.slice(name.length + 1);
+    const cookie =
+      readCookie(cookieName) ??
+      (cookieName === "cafe_admin_session"
+        ? readCookie("cafe_session")
+        : undefined);
     const sessionToken = bearer ?? cookie;
     res.locals.sessionToken = sessionToken;
     const principal =
@@ -280,7 +299,7 @@ export function createApp(
     res: express.Response,
     result: Awaited<ReturnType<Domain["verify"]>>,
   ) => {
-    res.cookie("cafe_session", result.token, {
+    res.cookie(sessionCookieName(req), result.token, {
       httpOnly: true,
       secure: production,
       sameSite: "strict",
@@ -405,9 +424,9 @@ export function createApp(
   app.post("/api/auth/verify", loginLimit, async (req, res) => {
     throw new AppError("Sign in with your email address and password.", 410);
   });
-  app.post("/api/auth/logout", auth, async (_req, res) => {
+  app.post("/api/auth/logout", auth, async (req, res) => {
     await d.logout(res.locals.user);
-    res.clearCookie("cafe_session", { path: "/" });
+    res.clearCookie(sessionCookieName(req), { path: "/" });
     res.json({ ok: true });
   });
   app.post("/api/auth/role", auth, async (req, res) => {
@@ -429,7 +448,7 @@ export function createApp(
           templates: [],
           cards: [],
           paymentsEnabled: false,
-          demo: false,
+          demo: testingAvailable(req),
         });
       assert(
         res.locals.user.role === "admin" && isAdminAccount(res.locals.user),
@@ -439,7 +458,7 @@ export function createApp(
     }
     if (req.path === "/api/bootstrap" && res.locals.user?.role === "admin") {
       res.locals.user = null;
-      res.clearCookie("cafe_session", { path: "/" });
+      res.clearCookie(sessionCookieName(req), { path: "/" });
     }
     const result = await d.bootstrap(res.locals.user);
     let cards: SavedCard[] = [];
@@ -501,6 +520,26 @@ export function createApp(
       ),
     );
   });
+  app.post(
+    "/api/menu/image/prepare",
+    auth,
+    rateLimit({
+      windowMs: 60000,
+      limit: 10,
+      standardHeaders: "draft-8",
+      legacyHeaders: false,
+    }),
+    async (req, res) => {
+      const store = await d.ownedStore(res.locals.user);
+      assert(
+        (await d.storePlan(store)).menuImages,
+        "Menu images are not included in this cafe's tier.",
+        403,
+      );
+      const { prepareMenuImage } = await import("./menu-image");
+      res.json(await prepareMenuImage(req.body.image));
+    },
+  );
   app.post("/api/menu/group-template/rename", auth, async (req, res) => {
     await d.renameMenuGroupTemplate(res.locals.user, req.body);
     res.json({ ok: true });
@@ -1176,6 +1215,8 @@ export function createApp(
     const b = req.body;
     const result = await d.db.atomic(async () => {
       switch (b.action) {
+        case "tier-plan":
+          return d.saveTierPlan(user, b.tier, b.plan);
         case "cafe": {
           if (b.onlinePaymentsEnabled === true)
             assert(
@@ -1337,6 +1378,8 @@ export function createApp(
                 : false,
           };
           await d.db.put("users", updated);
+          if (b.tier !== undefined)
+            await d.setAccountTier(user, updated.id, b.tier);
           return { ok: true };
         }
         case "delete-cafe":
@@ -1401,7 +1444,11 @@ export function createApp(
         case "subscription": {
           const s = await d.db.get<Store>("stores", text(b.storeId));
           assert(s, "Cafe not found.", 404);
-          assert(["free", "paid"].includes(b.tier), "Invalid tier.");
+          assert(
+            ["free", "paid", "basic", "premium", "vip"].includes(b.tier),
+            "Invalid tier.",
+          );
+          await d.setAccountTier(user, s.ownerId, normalizeTier(b.tier));
           return await d.db.put("stores", {
             ...s,
             tier: b.tier,

@@ -1,5 +1,15 @@
 import { passwordRecoveryEmail } from "./password-recovery-email";
 import { defaultAppLogo } from "../src/brand-logo";
+import {
+  TIER_IDS,
+  TIER_LABELS,
+  normalizeTier,
+  tierPlans,
+  menuUsage,
+  type TierId,
+  type TierPlan,
+  type TierPlans,
+} from "../src/tiers";
 import { Monitoring, AuditedStorage } from "./monitoring";
 import {
   PASSWORD_RECOVERY_MESSAGE,
@@ -1169,8 +1179,8 @@ export class Domain {
           phone: "",
           currency: "AUD",
           logo: "",
-          tier: "free",
-          subscription: "Free",
+          tier: user.tier ?? "free",
+          subscription: TIER_LABELS[normalizeTier(user.tier)],
         };
         await this.db.put("stores", store);
         user.storeId = store.id;
@@ -1211,9 +1221,21 @@ export class Domain {
       );
       const cafe = await this.db.get<Store>("stores", storeId);
       assert(cafe, "Cafe not found.", 404);
+      const previousCafe = account.storeId
+        ? await this.db.get<Store>("stores", account.storeId)
+        : undefined;
+      const tier = normalizeTier(account.tier ?? previousCafe?.tier);
       if (cafe.ownerId !== account.id) {
         const previousOwner = await this.db.get<User>("users", cafe.ownerId);
-        await this.db.put("stores", { ...cafe, ownerId: account.id });
+        await this.db.put("stores", {
+          ...cafe,
+          ownerId: account.id,
+          tier: normalizeTier(cafe.tier) === tier ? cafe.tier : tier,
+          subscription:
+            normalizeTier(cafe.tier) === tier
+              ? cafe.subscription
+              : TIER_LABELS[tier],
+        });
         if (previousOwner?.storeId === cafe.id) {
           const remaining = (await this.db.list<Store>("stores")).find(
             (store) => store.ownerId === previousOwner.id,
@@ -1227,7 +1249,7 @@ export class Domain {
           await this.db.put("users", updated);
         }
       }
-      return this.db.put<User>("users", { ...account, storeId: cafe.id });
+      return this.db.put<User>("users", { ...account, storeId: cafe.id, tier });
     });
   }
   async cleanup(now = Date.now()) {
@@ -1249,7 +1271,8 @@ export class Domain {
         const store = await this.db.get<Store>("stores", o.storeId);
         const cutoff = new Date(now);
         cutoff.setUTCMonth(
-          cutoff.getUTCMonth() - (store?.tier === "paid" ? 24 : 12),
+          cutoff.getUTCMonth() -
+            (store && (await this.storeTier(store)) !== "basic" ? 24 : 12),
         );
         if (o.createdAt < cutoff.getTime())
           await this.db.delete("orders", o.id);
@@ -1280,6 +1303,102 @@ export class Domain {
             await this.db.delete(kind, r.id);
     });
   }
+  async tierPlans(): Promise<TierPlans> {
+    const settings = await this.db.get<{ tierPlans?: TierPlans }>(
+      "settings",
+      "global",
+    );
+    return tierPlans(settings?.tierPlans);
+  }
+  async storeTier(store: Store): Promise<TierId> {
+    const owner = await this.db.get<User>("users", store.ownerId);
+    return normalizeTier(owner?.tier ?? store.tier);
+  }
+  async storePlan(store: Store): Promise<TierPlan> {
+    return (await this.tierPlans())[await this.storeTier(store)];
+  }
+  async saveTierPlan(admin: User, rawTier: unknown, raw: any) {
+    this.require(admin, ["admin"]);
+    assert(
+      TIER_IDS.includes(rawTier as TierId),
+      "Choose Basic, Premium or VIP.",
+    );
+    assert(raw && typeof raw === "object", "Enter the tier details.");
+    assert(
+      typeof raw.menuImages === "boolean" &&
+        typeof raw.brandedLogo === "boolean",
+      "Choose the image and logo features.",
+    );
+    const plan: TierPlan = {
+      monthlyPrice: integer(raw.monthlyPrice, 0, 1000000),
+      menuItems: integer(raw.menuItems, 1, 1000),
+      categories: integer(raw.categories, 1, 1000),
+      variations: integer(raw.variations, 1, 100),
+      menuImages: raw.menuImages,
+      brandedLogo: raw.brandedLogo,
+    };
+    const settings = await this.db.get<{ id: string; tierPlans?: TierPlans }>(
+      "settings",
+      "global",
+    );
+    const plans = {
+      ...tierPlans(settings?.tierPlans),
+      [rawTier as TierId]: plan,
+    };
+    await this.db.put("settings", {
+      subscriptionPrice: 2900,
+      ...settings,
+      id: "global",
+      tierPlans: plans,
+    });
+    return plans;
+  }
+  async setAccountTier(admin: User, userId: string, rawTier: unknown) {
+    this.require(admin, ["admin"]);
+    assert(
+      TIER_IDS.includes(rawTier as TierId),
+      "Choose Basic, Premium or VIP.",
+    );
+    const account = await this.db.get<User>("users", userId);
+    assert(account, "Account not found.", 404);
+    const tier = rawTier as TierId;
+    const updated = await this.db.put<User>("users", { ...account, tier });
+    for (const store of await this.db.list<Store>("stores"))
+      if (store.ownerId === account.id)
+        await this.db.put<Store>("stores", {
+          ...store,
+          tier,
+          subscription: TIER_LABELS[tier],
+        });
+    return updated;
+  }
+  private async validateMenuChange(
+    store: Store,
+    current: MenuItem[],
+    next: MenuItem[],
+  ) {
+    const plan = await this.storePlan(store);
+    const before = menuUsage(current),
+      after = menuUsage(next);
+    for (const key of ["menuItems", "categories"] as const)
+      assert(
+        after[key] <= Math.max(plan[key], before[key]),
+        `This tier allows up to ${plan[key]} menu ${key === "menuItems" ? "items" : "categories"}. Remove entries or ask Admin to change your tier.`,
+        409,
+      );
+    for (const item of next)
+      for (const group of item.groups) {
+        const previous = current
+          .find((row) => row.id === item.id)
+          ?.groups.find((row) => row.id === group.id);
+        assert(
+          group.variations.length <=
+            Math.max(plan.variations, previous?.variations.length ?? 0),
+          `This tier allows up to ${plan.variations} variations per item group.`,
+          409,
+        );
+      }
+  }
   async addTemplate(user: User, name: string) {
     const store = await this.ownedStore(user);
     assert(
@@ -1293,21 +1412,27 @@ export class Domain {
       "Template already added.",
       409,
     );
-    for (const source of prebuiltMenuData[name as PrebuiltMenuCategory])
-      await this.db.put("menu", {
+    const additions: MenuItem[] = prebuiltMenuData[
+      name as PrebuiltMenuCategory
+    ].map((source) => ({
+      id: id(),
+      storeId: store.id,
+      category: name,
+      subcategory: source.subcategory,
+      groups: source.groups.map((group) => ({
+        ...group,
         id: id(),
-        storeId: store.id,
-        category: name,
-        subcategory: source.subcategory,
-        groups: source.groups.map((group) => ({
-          ...group,
+        variations: group.variations.map((variation) => ({
+          ...variation,
           id: id(),
-          variations: group.variations.map((variation) => ({
-            ...variation,
-            id: id(),
-          })),
         })),
-      } as MenuItem);
+      })),
+    }));
+    const current = (await this.db.list<MenuItem>("menu")).filter(
+      (row) => row.storeId === store.id,
+    );
+    await this.validateMenuChange(store, current, [...current, ...additions]);
+    for (const addition of additions) await this.db.put("menu", addition);
   }
   async saveMenu(user: User, body: any) {
     const store = await this.ownedStore(user);
@@ -1326,8 +1451,8 @@ export class Domain {
       assert(
         Array.isArray(g.variations) &&
           g.variations.length > 0 &&
-          g.variations.length <= 30,
-        "An item must have 1 to 30 variations.",
+          g.variations.length <= 100,
+        "An item must have 1 to 100 variations, within your tier limit.",
       );
       assert(
         g.allowMultiple === undefined || typeof g.allowMultiple === "boolean",
@@ -1367,13 +1492,38 @@ export class Domain {
         "This sub category already exists. Select it in Categories preview to edit it.",
         409,
       );
-    const saved = await this.db.put("menu", {
+    let image = item?.image;
+    if (body.image !== undefined) {
+      assert(typeof body.image === "string", "Choose a menu image.");
+      if (body.image !== image) {
+        if (body.image) {
+          assert(
+            (await this.storePlan(store)).menuImages,
+            "Menu images are not included in this cafe's tier.",
+            403,
+          );
+          image = (
+            await (await import("./menu-image")).prepareMenuImage(body.image)
+          ).image;
+        } else image = "";
+      }
+    }
+    const candidate: MenuItem = {
       id: item?.id ?? id(),
       storeId: store.id,
       category: text(body.category, 80),
       subcategory: text(body.subcategory, 80),
       groups,
-    } as MenuItem);
+      ...(image ? { image } : {}),
+    };
+    const current = (await this.db.list<MenuItem>("menu")).filter(
+      (row) => row.storeId === store.id,
+    );
+    await this.validateMenuChange(store, current, [
+      ...current.filter((row) => row.id !== candidate.id),
+      candidate,
+    ]);
+    const saved = await this.db.put("menu", candidate);
     const templateGroups = body.template
       ? groups
       : groups.filter((group: { id: string }) =>
@@ -1384,6 +1534,7 @@ export class Domain {
         ...saved,
         id: id(),
         template: true,
+        image: undefined,
         groups: templateGroups,
       });
     return saved;
@@ -1644,7 +1795,15 @@ export class Domain {
     const store = await this.db.get<Store>("stores", c.storeId);
     assert(store, "Cafe not found.", 404);
     const orderNumber = c.orderNumber ?? (await nextOrderNumber(this.db));
-    const attachments = await receiptLogo(store.logo);
+    const branding = await this.db.get<{
+      defaultLogo?: string;
+      brandIdentity?: string;
+    }>("settings", "global");
+    const attachments = await receiptLogo(
+      (await this.storePlan(store)).brandedLogo
+        ? store.logo
+        : defaultAppLogo(branding ?? {}),
+    );
     let result: any;
     if (c.type === "vouchers") {
       const assignedEmail = c.payload.assignedEmail || user.email;
@@ -2140,7 +2299,10 @@ export class Domain {
     this.require(admin, ["admin"]);
     const store = await this.db.get<Store>("stores", text(body.storeId));
     assert(store, "Cafe not found.", 404);
-    assert(["free", "paid"].includes(body.tier), "Choose a cafe tier.");
+    assert(
+      ["free", "paid", ...TIER_IDS].includes(body.tier),
+      "Choose a cafe tier.",
+    );
     assert(
       typeof body.onlinePaymentsEnabled === "boolean",
       "Choose whether online payments are active.",
@@ -2179,6 +2341,7 @@ export class Domain {
             ))),
       "Upload a PNG, JPEG or WebP logo smaller than 130 KB.",
     );
+    await this.setAccountTier(admin, store.ownerId, normalizeTier(body.tier));
     return this.db.put<Store>("stores", {
       ...store,
       name: text(body.name, 120),
@@ -2187,7 +2350,7 @@ export class Domain {
       logo: body.logo,
       currency: body.currency,
       tier: body.tier,
-      subscription: body.tier === "paid" ? "Paid · manually managed" : "Free",
+      subscription: TIER_LABELS[normalizeTier(body.tier)],
       onlinePaymentsEnabled: body.onlinePaymentsEnabled,
     });
   }
@@ -2307,7 +2470,13 @@ export class Domain {
             ),
           "Currency cannot change while orders, vouchers or checkouts exist.",
         );
-      const logo = typeof body.logo === "string" ? body.logo : "";
+      const logo = typeof body.logo === "string" ? body.logo : s.logo;
+      if (logo && logo !== s.logo)
+        assert(
+          (await this.storePlan(s)).brandedLogo,
+          "A branded cafe logo is not included in this cafe's tier.",
+          403,
+        );
       let banner = s.banner;
       if (body.banner !== undefined && body.banner !== s.banner) {
         assert(typeof body.banner === "string", "Choose a banner image.");
@@ -2649,16 +2818,36 @@ export class Domain {
     const allStores = (await this.db.list<Store>("stores")).filter(
       (store) => !store.registrationPending || user?.role === "admin",
     );
+    const plans = await this.tierPlans();
     const stores = await Promise.all(
-      allStores.map(async ({ ownerId, ...s }) => ({
-        ...s,
-        ownerId: "",
-        reportTimeZone:
-          user?.role === "owner" && user.storeId === s.id
-            ? await cachedCafeTimeZone(this.db, { ...s, ownerId })
-            : undefined,
-      })),
+      allStores.map(async ({ ownerId, ...s }) => {
+        const tier = await this.storeTier({ ...s, ownerId });
+        return {
+          ...s,
+          ownerId: "",
+          tier,
+          subscription: TIER_LABELS[tier],
+          logo:
+            user?.role === "owner" ||
+            user?.role === "admin" ||
+            plans[tier].brandedLogo
+              ? s.logo
+              : "",
+          reportTimeZone:
+            user?.role === "owner" && user.storeId === s.id
+              ? await cachedCafeTimeZone(this.db, { ...s, ownerId })
+              : undefined,
+        };
+      }),
     );
+    const menu = (await this.db.list<MenuItem>("menu")).map((item) => {
+      const store = stores.find((row) => row.id === item.storeId);
+      return user?.role === "owner" ||
+        user?.role === "admin" ||
+        plans[normalizeTier(store?.tier)].menuImages
+        ? item
+        : { ...item, image: undefined };
+    });
     const settings = (await this.db.get<{
       subscriptionPrice: number;
       defaultLogo?: string;
@@ -2669,8 +2858,9 @@ export class Domain {
       return {
         user: null,
         appLogo,
+        tierPlans: plans,
         stores,
-        menu: await this.db.list<MenuItem>("menu"),
+        menu,
         orders: [],
         vouchers: [],
         templates: [],
@@ -2688,11 +2878,10 @@ export class Domain {
           }
         : {}),
       appLogo,
+      tierPlans: plans,
       ...(admin || owner ? { feedback: await this.feedbackInbox(user) } : {}),
       stores,
-      menu: (await this.db.list<MenuItem>("menu")).filter(
-        (m) => !owner || m.storeId === user.storeId,
-      ),
+      menu: menu.filter((m) => !owner || m.storeId === user.storeId),
       orders: (await this.db.list<Order>("orders"))
         .filter(
           (o) =>

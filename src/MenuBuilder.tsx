@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Pressable, ScrollView } from "react-native";
+import { View, Pressable, ScrollView, Image } from "react-native";
 import {
   Box,
   Row,
@@ -18,6 +18,13 @@ import { useApp } from "./context";
 import { api } from "./api";
 import { money, type MenuItem, type MenuGroup } from "./types";
 import { prebuiltMenuCategories } from "./prebuilt-menu-categories";
+import { chooseFile } from "./platform";
+import {
+  cafePlan,
+  normalizeTier,
+  TIER_LABELS,
+  MENU_IMAGE_UPLOAD_BYTES,
+} from "./tiers";
 const uid = () => Math.random().toString(36).slice(2, 14);
 export default function MenuBuilder() {
   const { data, run, refresh, scrollToTop } = useApp();
@@ -34,6 +41,8 @@ export default function MenuBuilder() {
     { id: uid(), name: "", variations: [{ id: uid(), name: "", amount: 0 }] },
   ]);
   const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
+  const [image, setImage] = useState("");
+  const [imageDetails, setImageDetails] = useState("");
   const [templateGroupIds, setTemplateGroupIds] = useState<string[]>([]);
   const [addGroupStep, setAddGroupStep] = useState<
     "choose" | "template" | null
@@ -48,6 +57,22 @@ export default function MenuBuilder() {
   );
   const menu = data.menu.filter((m) => m.storeId === data.user?.storeId);
   const categories = [...new Set(menu.map((m) => m.category))];
+  const store = data.stores.find((row) => row.id === data.user?.storeId);
+  const plan = cafePlan(store, data.tierPlans);
+  const itemLimit = !editing && menu.length >= plan.menuItems;
+  const categoryLimit =
+    !editing &&
+    !categories.includes(category.trim()) &&
+    categories.length >= plan.categories;
+  const variationLimit = groups.some(
+    (group) =>
+      group.variations.length >
+      Math.max(
+        plan.variations,
+        editing?.groups.find((row) => row.id === group.id)?.variations.length ??
+          0,
+      ),
+  );
   const itemGroupsVisible = editing !== null || sub.trim().length > 0;
   const groupTemplates = data.templates.flatMap((item) =>
     item.groups.map((group) => ({
@@ -98,6 +123,8 @@ export default function MenuBuilder() {
     setCategory(item.category);
     setSub(item.subcategory);
     setGroups(JSON.parse(JSON.stringify(item.groups)));
+    setImage(item.image ?? "");
+    setImageDetails("");
     setAmountInputs({});
     setTemplateGroupIds([]);
     setMode("builder");
@@ -127,12 +154,15 @@ export default function MenuBuilder() {
           category,
           subcategory: sub,
           groups,
+          ...(plan.menuImages ? { image } : {}),
           templateGroupIds: templateGroupIds.filter((id) =>
             groups.some((group) => group.id === id),
           ),
         });
         await refresh();
         setEditing(null);
+        setImage("");
+        setImageDetails("");
         setSub("");
         setAmountInputs({});
         setTemplateGroupIds([]);
@@ -150,6 +180,11 @@ export default function MenuBuilder() {
   return (
     <Box style={{ gap: 0 }}>
       <Section style={{ minHeight: 100, justifyContent: "center" }}>
+        <Small>
+          {TIER_LABELS[normalizeTier(store?.tier)]} tier · Menu items{" "}
+          {menu.length}/{plan.menuItems} · Categories {categories.length}/
+          {plan.categories} · Up to {plan.variations} variations per item group
+        </Small>
         <Row>
           <Copy style={{ flex: 1 }}>Generate using</Copy>
           <View style={{ flex: 1.6 }}>
@@ -159,6 +194,8 @@ export default function MenuBuilder() {
               onChange={(v) => {
                 setMode(v);
                 setEditing(null);
+                setImage("");
+                setImageDetails("");
               }}
               options={[
                 { value: "templates", label: "Pre-built templates" },
@@ -264,6 +301,8 @@ export default function MenuBuilder() {
               outline
               onPress={() => {
                 setEditing(null);
+                setImage("");
+                setImageDetails("");
                 setSub("");
                 setAmountInputs({});
                 setTemplateGroupIds([]);
@@ -281,6 +320,62 @@ export default function MenuBuilder() {
           )}
           {itemGroupsVisible && (
             <>
+              {plan.menuImages && (
+                <Box>
+                  <Copy style={{ fontWeight: "600" }}>Menu image</Copy>
+                  <Small>
+                    PNG, JPEG or WebP, up to 8 MB to upload. Images are
+                    automatically converted and stored at a maximum of 1 MB.
+                  </Small>
+                  {!!image && (
+                    <Image
+                      source={{ uri: image }}
+                      accessibilityLabel="Menu image preview"
+                      style={{ width: 200, height: 140, borderRadius: 8 }}
+                      resizeMode="cover"
+                    />
+                  )}
+                  {!!imageDetails && <Small>{imageDetails}</Small>}
+                  <Btn
+                    outline
+                    onPress={() =>
+                      void run(async () => {
+                        const file = await chooseFile(
+                          "image/png,image/jpeg,image/webp",
+                          MENU_IMAGE_UPLOAD_BYTES,
+                        );
+                        if (!file) return;
+                        if (!file.data)
+                          throw new Error(
+                            "Choose a PNG, JPEG or WebP image no larger than 8 MB.",
+                          );
+                        const prepared = await api<{
+                          image: string;
+                          bytes: number;
+                        }>("/menu/image/prepare", { image: file.data });
+                        setImage(prepared.image);
+                        setImageDetails(
+                          `${(prepared.bytes / 1024).toFixed(1)} KB · Saved when you ${editing ? "update" : "add"} the menu item.`,
+                        );
+                      })
+                    }
+                  >
+                    Upload menu image
+                  </Btn>
+                  {!!image && (
+                    <Btn
+                      small
+                      outline
+                      onPress={() => {
+                        setImage("");
+                        setImageDetails("");
+                      }}
+                    >
+                      Remove menu image
+                    </Btn>
+                  )}
+                </Box>
+              )}
               {groups.map((g, i) => (
                 <Box
                   key={g.id}
@@ -393,9 +488,11 @@ export default function MenuBuilder() {
                       )}
                     </Row>
                   ))}
-                  {g.variations.length < 30 && (
+                  {g.variations.length < plan.variations && (
                     <Row style={{ justifyContent: "flex-end" }}>
-                      <Small>Add variation ({g.variations.length}/30)</Small>
+                      <Small>
+                        Add variation ({g.variations.length}/{plan.variations})
+                      </Small>
                       <Circle
                         kind="plus"
                         label="Add variation"
@@ -450,11 +547,18 @@ export default function MenuBuilder() {
                 </Btn>
               )}
               <Btn
+                disabled={itemLimit || categoryLimit || variationLimit}
                 style={{ width: 120, alignSelf: "flex-end" }}
                 onPress={() => void save()}
               >
                 {editing ? "Update" : "Add"}
               </Btn>
+              {(itemLimit || categoryLimit || variationLimit) && (
+                <Small>
+                  This draft exceeds your tier limits. Reduce the items,
+                  categories or variations, or ask Admin to update your tier.
+                </Small>
+              )}
               {editing && (
                 <>
                   <Copy>Item preview</Copy>

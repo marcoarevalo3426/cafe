@@ -4,6 +4,7 @@ import {
   Box,
   Row,
   Copy,
+  Heading,
   Small,
   Section,
   Btn,
@@ -28,13 +29,27 @@ import {
   canChangeProtectedAccountType,
 } from "./allowed-accounts";
 import { CafeSettings, SquareIntegrationPage } from "./CafeSettings";
-export default function Admin() {
+import TierManagement from "./TierManagement";
+import { TIER_IDS, TIER_LABELS, normalizeTier, tierPlans } from "./tiers";
+export const ADMIN_MANAGEMENT_PAGES = [
+  "Cafes",
+  "Accounts",
+  "Import cafes",
+  "Subscriptions",
+  "Tier management",
+  "App logo",
+  "Feedback",
+  "Announcements",
+  "App builds",
+  "Error logs",
+  "Reports",
+  "AWS",
+] as const;
+export type AdminManagementPage = (typeof ADMIN_MANAGEMENT_PAGES)[number];
+
+export default function Admin({ section }: { section: AdminManagementPage }) {
   const { data, run, refresh, nav } = useApp();
-  const [tab, setTab] = useState("Cafes"),
-    [importText, setImportText] = useState(""),
-    [price, setPrice] = useState(
-      String((data.settings?.subscriptionPrice ?? 2900) / 100),
-    ),
+  const [importText, setImportText] = useState(""),
     [announcement, setAnnouncement] = useState(""),
     [defaultLogo, setDefaultLogo] = useState(data.appLogo ?? ""),
     [editor, setEditor] = useState<Partial<User> | null>(null),
@@ -77,35 +92,8 @@ export default function Admin() {
     );
   return (
     <Section>
-      <Box style={{ gap: 8 }}>
-        <Copy>Manage</Copy>
-        <Row style={{ flexWrap: "wrap" }}>
-          {[
-            "Cafes",
-            "Accounts",
-            "Import cafes",
-            "Subscriptions",
-            "App logo",
-            "Feedback",
-            "Announcements",
-            "App builds",
-            "Error logs",
-            "Reports",
-            "AWS",
-          ].map((section) => (
-            <Btn
-              key={section}
-              small
-              outline={tab !== section}
-              selected={tab === section}
-              onPress={() => setTab(section)}
-            >
-              {section}
-            </Btn>
-          ))}
-        </Row>
-      </Box>
-      {tab === "Cafes" ? (
+      <Heading>{section}</Heading>
+      {section === "Cafes" ? (
         <>
           <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
             <Box
@@ -203,7 +191,7 @@ export default function Admin() {
             Generate vouchers for a cafe
           </Btn>
         </>
-      ) : tab === "Accounts" ? (
+      ) : section === "Accounts" ? (
         <>
           <Field
             label="Search accounts"
@@ -256,6 +244,12 @@ export default function Admin() {
                 >
                   Cafe name
                 </Copy>
+                <Copy
+                  role="columnheader"
+                  style={{ width: 100, fontWeight: "700" }}
+                >
+                  Tier
+                </Copy>
               </Row>
               {!accounts.length && (
                 <Empty>
@@ -296,12 +290,24 @@ export default function Admin() {
                     {data.stores.find((store) => store.id === u.storeId)
                       ?.name || "—"}
                   </Copy>
+                  <Copy role="cell" style={{ width: 100 }}>
+                    {u.role === "admin"
+                      ? "—"
+                      : TIER_LABELS[
+                          normalizeTier(
+                            u.tier ??
+                              data.stores.find(
+                                (store) => store.id === u.storeId,
+                              )?.tier,
+                          )
+                        ]}
+                  </Copy>
                 </Row>
               ))}
             </Box>
           </ScrollView>
         </>
-      ) : tab === "Import cafes" ? (
+      ) : section === "Import cafes" ? (
         <>
           <Copy>Import cafes from CSV or JSON</Copy>
           <Small>
@@ -348,23 +354,12 @@ export default function Admin() {
             Import cafes
           </Btn>
         </>
-      ) : tab === "Subscriptions" ? (
+      ) : section === "Tier management" ? (
+        <TierManagement />
+      ) : section === "Subscriptions" ? (
         <>
-          <Field
-            label="Global monthly price (AUD)"
-            value={price}
-            onChange={setPrice}
-            keyboardType="decimal-pad"
-          />
-          <Btn
-            onPress={() =>
-              void execute(
-                { action: "settings", price: Math.round(Number(price) * 100) },
-                "Global subscription price updated.",
-              )
-            }
-          >
-            Save subscription price
+          <Btn outline onPress={() => nav("Tier management")}>
+            Manage tier prices and features
           </Btn>
           <Small>
             Subscription status is managed manually here. Automated recurring
@@ -374,14 +369,16 @@ export default function Admin() {
             <Row key={s.id}>
               <Copy style={{ flex: 1 }}>{s.name}</Copy>
               <Copy>
-                {s.tier === "paid"
-                  ? money(data.settings?.subscriptionPrice ?? 2900)
-                  : "Free"}
+                {TIER_LABELS[normalizeTier(s.tier)]} ·{" "}
+                {money(
+                  tierPlans(data.tierPlans)[normalizeTier(s.tier)].monthlyPrice,
+                )}{" "}
+                / month
               </Copy>
             </Row>
           ))}
         </>
-      ) : tab === "App logo" ? (
+      ) : section === "App logo" ? (
         <>
           <Copy style={{ fontWeight: "700" }}>Default app logo</Copy>
           <Small>
@@ -435,9 +432,9 @@ export default function Admin() {
             Save logo
           </Btn>
         </>
-      ) : tab === "Feedback" ? (
+      ) : section === "Feedback" ? (
         <AdminFeedback />
-      ) : tab === "Announcements" ? (
+      ) : section === "Announcements" ? (
         <>
           <Field
             label="Announcement"
@@ -458,7 +455,7 @@ export default function Admin() {
             Send push announcement
           </Btn>
         </>
-      ) : tab === "App builds" ? (
+      ) : section === "App builds" ? (
         <>
           <Small>
             Configurations are generated for separate branded builds. Export a
@@ -483,9 +480,9 @@ export default function Admin() {
             </Box>
           ))}
         </>
-      ) : tab === "Reports" ? (
+      ) : section === "Reports" ? (
         <ManagementReports />
-      ) : tab === "AWS" ? (
+      ) : section === "AWS" ? (
         <AwsManagement />
       ) : (
         <AdminErrorLogs />
@@ -593,6 +590,23 @@ export default function Admin() {
               access. Changing account type keeps its cafe available for
               switching back to Owner.
             </Small>
+          )}
+          {editor?.role !== "admin" && (
+            <Select
+              label="Account tier"
+              value={normalizeTier(
+                editor?.tier ??
+                  data.stores.find((store) => store.id === editor?.storeId)
+                    ?.tier,
+              )}
+              onChange={(tier) =>
+                setEditor({ ...editor, tier: tier as User["tier"] })
+              }
+              options={TIER_IDS.map((id) => ({
+                value: id,
+                label: TIER_LABELS[id],
+              }))}
+            />
           )}
           {editor?.role === "owner" && (
             <Select

@@ -50,7 +50,7 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
         result.user.role === "owner"
           ? "Orders"
           : result.user.role === "admin"
-            ? "Management"
+            ? "Cafes"
             : "My Local Cafe",
       );
   }
@@ -61,7 +61,7 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
       setStoreId(user.storeId ?? "");
       nav(
         role === "admin"
-          ? "Management"
+          ? "Cafes"
           : role === "owner"
             ? "Orders"
             : "My Local Cafe",

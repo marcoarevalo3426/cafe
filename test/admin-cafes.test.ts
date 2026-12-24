@@ -122,7 +122,7 @@ test("Admin cafe row actions change the tier, create independent app configs and
     await db.list("stores"),
     before.stores.filter((row: Store) => row.id !== store.id),
   );
-  const kept = { ...owner };
+  const kept = { ...owner, tier: "basic" as const };
   delete kept.storeId;
   delete kept.role;
   assert.deepEqual(await db.get("users", owner.id), kept);

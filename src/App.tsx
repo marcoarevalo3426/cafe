@@ -70,6 +70,7 @@ import { reorderCart } from "./reorder";
 import { orderAge } from "./order-age";
 import AppLogo from "./AppLogo";
 import { APP_LOGO } from "./brand-logo";
+import { cafePlan } from "./tiers";
 import CartIcon from "./CartIcon";
 import OrderReadyNotification from "./OrderReadyNotification";
 const initial: Bootstrap = {
@@ -342,8 +343,20 @@ export default function App() {
       );
   }
   const owner = data.user?.role === "owner";
-  const cafeLogo = owner
-    ? data.stores.find((store) => store.id === data.user?.storeId)?.logo
+  const brandingStoreId = owner
+    ? data.user?.storeId
+    : page === "Payment successful"
+      ? (lastOrder?.storeId ?? storeId)
+      : page === "Menu item"
+        ? (selectedItem?.storeId ?? storeId)
+        : page === "Cafe menu" || page === "View cart"
+          ? storeId
+          : undefined;
+  const brandingStore = data.stores.find(
+    (store) => store.id === brandingStoreId,
+  );
+  const cafeLogo = cafePlan(brandingStore, data.tierPlans).brandedLogo
+    ? brandingStore?.logo
     : undefined;
   const headerLogo = cafeLogo || data.appLogo || APP_LOGO;
   const headerLogoHeight = cafeLogo ? 30 : 56;

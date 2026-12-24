@@ -43,10 +43,12 @@ import { OrderReportSettings } from "./OrderReport";
 import OwnerCafeSettings, { OwnerCurrencySettings } from "./OwnerCafeSettings";
 import PasswordSettings from "./PasswordSettings";
 import Promote from "./Promote";
+import { cafePlan, normalizeTier, TIER_LABELS } from "./tiers";
 export function Profile() {
   const { data, run, refresh, notice } = useApp();
   const u = data.user!;
   const s = data.stores.find((s) => s.id === u.storeId);
+  const plan = cafePlan(s, data.tierPlans);
   const initialCompanyName =
     u.companyName ?? (u.role === "customer" ? s?.name : "") ?? "";
   const [editing, setEditing] = useState(false),
@@ -96,32 +98,42 @@ export function Profile() {
                   label: c,
                 }))}
               />
-              {logo && (
-                <Image
-                  source={{ uri: logo }}
-                  style={{ width: 80, height: 80 }}
-                />
-              )}
-              <Btn
-                outline
-                onPress={() =>
-                  void run(async () => {
-                    const file = await chooseFile(
-                      "image/png,image/jpeg,image/webp",
-                    );
-                    if (file) {
-                      if (file.data.length > 180000 || !file.data)
-                        throw new Error(
-                          "Choose a PNG, JPEG or WebP image smaller than 130 KB.",
+              {plan.brandedLogo ? (
+                <>
+                  {logo && (
+                    <Image
+                      source={{ uri: logo }}
+                      style={{ width: 80, height: 80 }}
+                    />
+                  )}
+                  <Btn
+                    outline
+                    onPress={() =>
+                      void run(async () => {
+                        const file = await chooseFile(
+                          "image/png,image/jpeg,image/webp",
                         );
-                      setLogo(file.data);
+                        if (file) {
+                          if (file.data.length > 180000 || !file.data)
+                            throw new Error(
+                              "Choose a PNG, JPEG or WebP image smaller than 130 KB.",
+                            );
+                          setLogo(file.data);
+                        }
+                      })
                     }
-                  })
-                }
-              >
-                Upload logo
-              </Btn>
-              {logo && <Link onPress={() => setLogo("")}>Remove logo</Link>}
+                  >
+                    Upload logo
+                  </Btn>
+                  {logo && <Link onPress={() => setLogo("")}>Remove logo</Link>}
+                </>
+              ) : (
+                <Small>
+                  {TIER_LABELS[normalizeTier(s?.tier)]} tier uses the default
+                  app logo. Ask Admin to enable branded cafe logos for this
+                  tier.
+                </Small>
+              )}
               <Box>
                 <Copy style={{ fontWeight: "600" }}>Cafe banner</Copy>
                 <Small>{BANNER_HELP}</Small>
@@ -197,7 +209,13 @@ export function Profile() {
                   name,
                   phone,
                   ...(u.role === "owner"
-                    ? { storeName, address, currency, logo, banner }
+                    ? {
+                        storeName,
+                        address,
+                        currency,
+                        ...(plan.brandedLogo ? { logo } : {}),
+                        banner,
+                      }
                     : {}),
                   ...(u.role === "customer" ? { companyName } : {}),
                 });
@@ -237,7 +255,7 @@ export function Profile() {
                 <Copy style={{ fontWeight: "700" }}>Shop Address:</Copy>
                 <Copy>{s.address || "Add your shop address"}</Copy>
               </Box>
-              {s.logo && (
+              {plan.brandedLogo && s.logo && (
                 <Image
                   source={{ uri: s.logo }}
                   style={{ width: 80, height: 80 }}

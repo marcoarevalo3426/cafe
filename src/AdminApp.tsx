@@ -14,7 +14,7 @@ import type {
   VoucherPurchaseConfirmation,
 } from "./types";
 import Auth from "./Auth";
-import Admin from "./Admin";
+import Admin, { ADMIN_MANAGEMENT_PAGES } from "./Admin";
 import { Profile, Settings, PaymentMethods } from "./Account";
 import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
 import AppLogo from "./AppLogo";
@@ -34,7 +34,7 @@ const empty: Bootstrap = {
   paymentsEnabled: false,
 };
 const pages = [
-  "Management",
+  ...ADMIN_MANAGEMENT_PAGES,
   "Vouchers",
   "Generate vouchers",
   "Payment method",
@@ -45,7 +45,7 @@ const pages = [
 export default function AdminApp() {
   const [data, setData] = useState(empty);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState("Management");
+  const [page, setPage] = useState("Cafes");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [purchase, setPurchase] = useState<PendingVoucherPurchase | null>(null);
@@ -64,7 +64,7 @@ export default function AdminApp() {
         pages.includes(next) ||
           ["Review voucher order", "Voucher confirmation"].includes(next)
           ? next
-          : "Management",
+          : "Cafes",
       );
       scrollToTop();
     },
@@ -95,8 +95,8 @@ export default function AdminApp() {
   const logout = useCallback(async () => {
     await api("/auth/logout", {});
     await setSession(null);
-    setData(empty);
-    setPage("Management");
+    setData((current) => ({ ...empty, demo: current.demo }));
+    setPage("Cafes");
     setPurchase(null);
     setConfirmation(null);
   }, []);
@@ -158,7 +158,7 @@ export default function AdminApp() {
     page,
     scrollToTop,
     goBack: () => {
-      nav("Management");
+      nav("Cafes");
       return true;
     },
     reviewVoucherPurchase,
@@ -175,7 +175,14 @@ export default function AdminApp() {
     lastOrder: null,
     setLastOrder: () => {},
   };
-  let content: React.ReactNode = <Admin />;
+  let content: React.ReactNode = (
+    <Admin
+      key={page}
+      section={
+        ADMIN_MANAGEMENT_PAGES.find((section) => section === page) ?? "Cafes"
+      }
+    />
+  );
   if (page === "Profile") content = <Profile />;
   else if (page === "Settings") content = <Settings />;
   else if (page === "Payment method") content = <PaymentMethods />;

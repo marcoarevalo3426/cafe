@@ -92,6 +92,7 @@ export async function chooseBannerFile(): Promise<{
 }
 export async function chooseFile(
   accept: string,
+  maxBytes = 700000,
 ): Promise<{ name: string; text: string; data: string } | null> {
   if (accept.startsWith("image/")) {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -103,6 +104,10 @@ export async function chooseFile(
     });
     if (result.canceled) return null;
     const image = result.assets[0];
+    if ((image.fileSize ?? 0) > maxBytes)
+      throw new Error(
+        `Choose a file no larger than ${(maxBytes / 1024 / 1024).toFixed(1)} MB.`,
+      );
     return {
       name: image.fileName ?? "logo.jpg",
       text: "",
@@ -116,7 +121,10 @@ export async function chooseFile(
   if (result.canceled) return null;
   const asset = result.assets[0];
   const file = new File(asset.uri);
-  if (file.size > 700000) throw new Error("Choose a file smaller than 700 KB.");
+  if (file.size > maxBytes)
+    throw new Error(
+      `Choose a file no larger than ${Math.round(maxBytes / 1024)} KB.`,
+    );
   return { name: asset.name, text: await file.text(), data: "" };
 }
 export const prepareFonts = () =>

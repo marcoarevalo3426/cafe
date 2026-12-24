@@ -98,8 +98,7 @@ export default function BusinessRegistration() {
         <Copy>
           Thank you for registering {shopName} with My Local Cafe. We've sent a
           confirmation email to {registered?.email}. Activate your email address
-          using the link before signing in. The email includes your business
-          details and temporary password.
+          using the link before signing in.
         </Copy>
         <Small>
           Check your junk or spam folder if the email is not in your inbox.

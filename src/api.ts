@@ -22,6 +22,9 @@ export async function api<T = any>(
     headers: {
       "Content-Type": "application/json",
       ...nativeHeaders,
+      ...(process.env.CAFE_APP_SURFACE === "admin"
+        ? { "X-Cafe-Surface": "admin" }
+        : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },

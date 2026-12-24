@@ -67,6 +67,11 @@ for (const production of [false, true]) {
           headers: {
             "content-type": "application/json",
             origin: "https://cafe.example.com",
+            ...(cookies.some((cookie) =>
+              cookie.startsWith("cafe_admin_session="),
+            )
+              ? { "x-cafe-surface": "admin" }
+              : {}),
             ...(native ? { "x-cafe-client": "native" } : {}),
           },
           requestContext: {

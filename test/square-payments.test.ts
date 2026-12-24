@@ -279,7 +279,10 @@ test("Admin cafe editing saves the profile and tier while online activation requ
   assert.equal(saved.tier, "paid");
   assert.equal(saved.address, body.address);
   assert.equal(saved.phone, body.phone);
-  assert.deepEqual(await db.get("users", owner.id), owner);
+  assert.deepEqual(await db.get("users", owner.id), {
+    ...owner,
+    tier: "premium",
+  });
   await connect();
   assert.equal(
     (await post("/admin", { ...body, onlinePaymentsEnabled: true })).status,

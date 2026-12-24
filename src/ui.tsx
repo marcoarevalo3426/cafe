@@ -75,6 +75,7 @@ export function Btn({
   style,
   testID,
   label,
+  role = "button",
 }: {
   children: React.ReactNode;
   onPress: () => void;
@@ -87,6 +88,7 @@ export function Btn({
   style?: ViewStyle;
   testID?: string;
   label?: string;
+  role?: "button" | "tab";
 }) {
   const scale = useRef(new Animated.Value(1)).current;
   return (
@@ -94,7 +96,7 @@ export function Btn({
       <Pressable
         testID={testID}
         accessibilityLabel={label}
-        accessibilityRole="button"
+        accessibilityRole={role}
         accessibilityState={{ selected, disabled }}
         disabled={disabled}
         onPress={onPress}

@@ -21,6 +21,30 @@ npm run dev
 ```
 
 Open <http://localhost:8080>. The API listens on port 4000.
+The local Admin app is available at <http://localhost:8080/admin> and uses the
+existing Admin sign-in. This route is available in development only; production
+continues to use the separate Admin deployment.
+Local Admin and main-app sessions use separate cookies, so opening or signing
+out of one does not sign out the other. On localhost with `DEV_DEMO=1`, Forgot
+my password shows a simulated email preview with the temporary password,
+including on the Admin sign-in screen. Saved passwords are not reset on startup.
+
+Admin → Tier management configures Basic ($0/month), Premium ($7.99/month), and
+VIP ($159.99/month), in AUD. Each plan has editable menu-item, category, and
+variation-per-item-group limits and menu-image/branding features. Defaults are
+50/20/10, 100/25/15, and 150/30/20 respectively. Admin → Accounts → select an
+email → Account tier assigns a plan; owner tiers apply to their cafes. Legacy
+Free/Paid plans resolve to Basic/Premium. Prices and assignments are manual;
+automated subscription charging is not enabled.
+
+Premium and VIP owners can add a menu image in Menu Builder and a cafe logo in
+Profile. Menu images accept PNG, JPEG and WebP uploads up to 8 MB, are converted
+server-side to WebP, and store at most 1 MB of image data per menu entry. Basic
+cafes display the Admin default app logo in the app header, without repeating
+it before the cafe name on the Menu page. Downgrades retain stored content but
+hide unavailable features; existing menus over a newly reduced limit can be
+edited or reduced, but cannot grow beyond that limit. Server validation also
+checks complete pre-built template imports before writing any menu entries.
 
 The app opens directly on the cafe homepage. Use the search field to find a cafe by name, address or suburb. Location permission enables approximate nearest-first ordering; search works if permission is declined. **Sign in** is at the bottom of the side navigation. The login page has no Testing mode button.
 

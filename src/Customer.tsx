@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
-import { View, Pressable, ScrollView } from "react-native";
+import { View, Pressable, ScrollView, Image } from "react-native";
 import {
   Box,
   Row,
@@ -47,6 +47,7 @@ import PaymentFrame from "./PaymentFrame";
 import AccountInvitation from "./AccountInvitation";
 import CoffeeRewards from "./CoffeeRewards";
 import AppLogo from "./AppLogo";
+import { cafePlan, normalizeTier } from "./tiers";
 import InfoIcon from "./InfoIcon";
 import { coffeeRewardDiscount, isCoffeeItem } from "./coffee-rewards";
 
@@ -157,6 +158,10 @@ export function CafeMenu() {
   const { data, nav, storeId, setSelectedItem, cart } = useApp();
   const [filter, setFilter] = useState("All");
   const store = data.stores.find((s) => s.id === storeId);
+  const plan = cafePlan(store, data.tierPlans);
+  const menuLogo =
+    (plan.brandedLogo && store?.logo) ||
+    (normalizeTier(store?.tier) !== "basic" ? data.appLogo : undefined);
   const menu = data.menu.filter((m) => m.storeId === storeId);
   const categories = ["All", ...new Set(menu.map((m) => m.category))];
   return (
@@ -166,10 +171,10 @@ export function CafeMenu() {
         label={`${store?.name ?? "Cafe"} banner`}
       />
       <Row>
-        {!!store?.logo && (
+        {!!menuLogo && (
           <AppLogo
-            uri={store.logo}
-            label={`${store.name} logo`}
+            uri={menuLogo}
+            label={`${store?.name ?? "Cafe"} logo`}
             maxWidth={120}
           />
         )}
@@ -230,6 +235,14 @@ export function CafeMenu() {
             }}
           >
             <Row>
+              {plan.menuImages && !!item.image && (
+                <Image
+                  source={{ uri: item.image }}
+                  accessibilityLabel={item.subcategory}
+                  style={{ width: 80, height: 80, borderRadius: 8 }}
+                  resizeMode="cover"
+                />
+              )}
               <Copy style={{ flex: 1, fontWeight: "600" }}>
                 {item.subcategory}
               </Copy>
@@ -278,6 +291,18 @@ export function MenuItemScreen() {
   }
   return (
     <Section>
+      {cafePlan(
+        data.stores.find((store) => store.id === storeId),
+        data.tierPlans,
+      ).menuImages &&
+        !!item.image && (
+          <Image
+            source={{ uri: item.image }}
+            accessibilityLabel={item.subcategory}
+            style={{ width: "100%", height: 220, borderRadius: 8 }}
+            resizeMode="cover"
+          />
+        )}
       {item.groups.map((g, index) => (
         <MenuVariations
           key={g.id}

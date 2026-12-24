@@ -7,12 +7,22 @@ if (basePath && !/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(basePath))
   throw new Error("Invalid APP_BASE_PATH.");
 module.exports = (env = {}, argv) => {
   const admin = env.admin === true || env.admin === "true";
+  const localAdmin = !admin && argv.mode === "development";
   const outputPath = path.resolve(__dirname, admin ? "dist-admin" : "dist");
   return {
-    entry: admin ? "./src/index.admin.web.tsx" : "./src/index.web.tsx",
+    entry: localAdmin
+      ? {
+          app: "./src/index.web.tsx",
+          admin: "./src/index.admin.web.tsx",
+        }
+      : admin
+        ? "./src/index.admin.web.tsx"
+        : "./src/index.web.tsx",
     output: {
       path: outputPath,
-      filename: "assets/app.[contenthash].js",
+      filename: localAdmin
+        ? "assets/[name].[contenthash].js"
+        : "assets/app.[contenthash].js",
       clean: true,
       publicPath: basePath + "/",
     },
@@ -54,11 +64,23 @@ module.exports = (env = {}, argv) => {
         template: "public/index.html",
         basePath: basePath + "/",
         appTitle: admin ? "My Local Cafe Admin" : "My Local Cafe",
+        ...(localAdmin ? { chunks: ["app"] } : {}),
       }),
+      ...(localAdmin
+        ? [
+            new HtmlWebpackPlugin({
+              template: "public/index.html",
+              filename: "admin/index.html",
+              chunks: ["admin"],
+              basePath: basePath + "/",
+              appTitle: "My Local Cafe Admin",
+            }),
+          ]
+        : []),
       new webpack.DefinePlugin({
-        "process.env.CAFE_APP_SURFACE": JSON.stringify(
-          admin ? "admin" : "main",
-        ),
+        "process.env.CAFE_APP_SURFACE": localAdmin
+          ? '(window.location.pathname === "/admin" || window.location.pathname.startsWith("/admin/") ? "admin" : "main")'
+          : JSON.stringify(admin ? "admin" : "main"),
         "process.env.NODE_ENV": JSON.stringify(argv.mode),
         __DEV__: JSON.stringify(argv.mode !== "production"),
         "process.env.CAFE_STORE_ID": JSON.stringify(
@@ -71,7 +93,11 @@ module.exports = (env = {}, argv) => {
       hot: false,
       liveReload: true,
       port: admin ? 8081 : 8080,
-      historyApiFallback: true,
+      historyApiFallback: localAdmin
+        ? {
+            rewrites: [{ from: /^\/admin(?:\/.*)?$/, to: "/admin/index.html" }],
+          }
+        : true,
       proxy: [
         { context: ["/api", "/health"], target: "http://127.0.0.1:4000" },
       ],
