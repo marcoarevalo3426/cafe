@@ -19,12 +19,7 @@ import { api } from "./api";
 import { money, type MenuItem, type MenuGroup } from "./types";
 import { prebuiltMenuCategories } from "./prebuilt-menu-categories";
 import { chooseFile } from "./platform";
-import {
-  cafePlan,
-  normalizeTier,
-  TIER_LABELS,
-  MENU_IMAGE_UPLOAD_BYTES,
-} from "./tiers";
+import { cafePlan, MENU_IMAGE_UPLOAD_BYTES } from "./tiers";
 const uid = () => Math.random().toString(36).slice(2, 14);
 export default function MenuBuilder() {
   const { data, run, refresh, scrollToTop } = useApp();
@@ -180,11 +175,6 @@ export default function MenuBuilder() {
   return (
     <Box style={{ gap: 0 }}>
       <Section style={{ minHeight: 100, justifyContent: "center" }}>
-        <Small>
-          {TIER_LABELS[normalizeTier(store?.tier)]} tier · Menu items{" "}
-          {menu.length}/{plan.menuItems} · Categories {categories.length}/
-          {plan.categories} · Up to {plan.variations} variations per item group
-        </Small>
         <Row>
           <Copy style={{ flex: 1 }}>Generate using</Copy>
           <View style={{ flex: 1.6 }}>
@@ -372,6 +362,15 @@ export default function MenuBuilder() {
                       }}
                     >
                       Remove menu image
+                    </Btn>
+                  )}
+                  {editing && (
+                    <Btn
+                      disabled={itemLimit || categoryLimit || variationLimit}
+                      style={{ width: 120, alignSelf: "flex-end" }}
+                      onPress={() => void save()}
+                    >
+                      Update
                     </Btn>
                   )}
                 </Box>

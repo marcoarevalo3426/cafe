@@ -1,0 +1,183 @@
+{
+  "generatedWith": "Built-in image_gen",
+  "style": "Warm off-white cafe product photography",
+  "images": [
+    {
+      "title": "Cappuccino",
+      "category": "Coffee",
+      "file": "cappuccino.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 65882
+    },
+    {
+      "title": "Flat White",
+      "category": "Coffee",
+      "file": "flat-white.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 29360
+    },
+    {
+      "title": "Long Black",
+      "category": "Coffee",
+      "file": "long-black.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 28628
+    },
+    {
+      "title": "Ristretto",
+      "category": "Coffee",
+      "file": "ristretto.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 21192
+    },
+    {
+      "title": "Piccolo",
+      "category": "Coffee",
+      "file": "piccolo.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 27480
+    },
+    {
+      "title": "Espresso",
+      "category": "Coffee",
+      "file": "espresso.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 27368
+    },
+    {
+      "title": "Short Macchiato",
+      "category": "Coffee",
+      "file": "short-macchiato.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 34334
+    },
+    {
+      "title": "Long Macchiato",
+      "category": "Coffee",
+      "file": "long-macchiato.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 30482
+    },
+    {
+      "title": "Magic",
+      "category": "Coffee",
+      "file": "magic.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 27532
+    },
+    {
+      "title": "Mocha",
+      "category": "Coffee",
+      "file": "mocha.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 51492
+    },
+    {
+      "title": "Hot Chocolate",
+      "category": "Coffee",
+      "file": "hot-chocolate.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 45720
+    },
+    {
+      "title": "Chai Latte",
+      "category": "Coffee",
+      "file": "chai-latte.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 41376
+    },
+    {
+      "title": "Affogato",
+      "category": "Coffee",
+      "file": "affogato.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 46610
+    },
+    {
+      "title": "Avocado Toast",
+      "category": "Food",
+      "file": "avocado-toast.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 72602
+    },
+    {
+      "title": "English Breakfast",
+      "category": "Tea",
+      "file": "english-breakfast.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 20576
+    },
+    {
+      "title": "Earl Grey",
+      "category": "Tea",
+      "file": "earl-grey.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 17720
+    },
+    {
+      "title": "Green Tea",
+      "category": "Tea",
+      "file": "green-tea.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 17532
+    },
+    {
+      "title": "Peppermint",
+      "category": "Tea",
+      "file": "peppermint.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 39598
+    },
+    {
+      "title": "Banana Bread",
+      "category": "Food",
+      "file": "banana-bread.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 75098
+    },
+    {
+      "title": "Babycino",
+      "category": "Kids menu",
+      "file": "babycino.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 26548
+    },
+    {
+      "title": "Kids Toastie",
+      "category": "Kids menu",
+      "file": "kids-toastie.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 54356
+    },
+    {
+      "title": "Latte",
+      "category": "Coffee",
+      "file": "latte.webp",
+      "width": 900,
+      "height": 900,
+      "bytes": 32414,
+      "usage": "Applied locally"
+    }
+  ]
+}
