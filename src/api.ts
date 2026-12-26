@@ -14,9 +14,10 @@ export async function api<T = any>(
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<T> {
+  const route = path.split("?")[0];
   const adminAuth =
     process.env.CAFE_APP_SURFACE === "admin" &&
-    ["/auth/request", "/auth/forgot-password", "/bootstrap"].includes(path);
+    ["/auth/request", "/auth/forgot-password", "/bootstrap"].includes(route);
   const request = async (signal?: AbortSignal) => {
     const r = await fetch(`${apiBase}/api${adminAuth ? "/admin" : ""}${path}`, {
       method: body === undefined ? "GET" : "POST",
@@ -33,9 +34,27 @@ export async function api<T = any>(
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    return readApiResponse<T>(r);
+    const result = await readApiResponse<T>(r);
+    const resolveImages = (value: any): any => {
+      if (Array.isArray(value)) {
+        value.forEach(resolveImages);
+        return value;
+      }
+      if (value && typeof value === "object")
+        for (const key of Object.keys(value)) {
+          if (
+            key === "image" &&
+            typeof value[key] === "string" &&
+            value[key].startsWith("/api/menu-assets/")
+          )
+            value[key] = apiBase + value[key];
+          else resolveImages(value[key]);
+        }
+      return value;
+    };
+    return apiBase ? (resolveImages(result) as T) : result;
   };
-  return path === "/bootstrap" && body === undefined
+  return route === "/bootstrap" && body === undefined
     ? startupRequest(request)
     : request();
 }

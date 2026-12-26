@@ -34,6 +34,7 @@ import {
   clearCheckoutParams,
   prepareFonts,
   preferredStoreId,
+  appIsVisible,
 } from "./platform";
 import {
   money,
@@ -73,6 +74,7 @@ import AppLogo from "./AppLogo";
 import { APP_LOGO } from "./brand-logo";
 import { cafePlan } from "./tiers";
 import CartIcon from "./CartIcon";
+import { notifyMenuScroll } from "./MenuImages";
 import OrderReadyNotification from "./OrderReadyNotification";
 const initial: Bootstrap = {
   user: null,
@@ -111,6 +113,60 @@ export default function App() {
     lock = useRef(false);
   const current = useRef(data);
   current.current = data;
+  const pageNow = useRef(page);
+  pageNow.current = page;
+  const menuLoads = useRef(new Map<string, Promise<MenuItem[]>>());
+  const menuTimes = useRef(new Map<string, number>());
+  const accountEpoch = useRef(0);
+  const identity = (d: Bootstrap) =>
+    `${d.user?.id ?? "guest"}:${d.user?.role ?? ""}:${d.user?.storeId ?? ""}`;
+  const loadMenu = useCallback(
+    async (id: string, force = false): Promise<MenuItem[]> => {
+      const epoch = accountEpoch.current;
+      const account = identity(current.current),
+        key = `${account}:${epoch}:${id}`;
+      const pending = menuLoads.current.get(key);
+      if (pending) return pending;
+      if (!force && Date.now() - (menuTimes.current.get(key) ?? 0) < 60000)
+        return current.current.menu.filter((m) => m.storeId === id);
+      const request = api<{
+        menu: MenuItem[];
+        coffeeReward?: import("./types").CoffeeRewardProgress;
+      }>(`/cafes/${encodeURIComponent(id)}/menu`)
+        .then(({ menu: rows, coffeeReward }) => {
+          if (
+            identity(current.current) !== account ||
+            accountEpoch.current !== epoch
+          )
+            return [];
+          const next = {
+            ...current.current,
+            menu: [
+              ...current.current.menu.filter((m) => m.storeId !== id),
+              ...rows,
+            ],
+            ...(coffeeReward
+              ? {
+                  coffeeRewards: [
+                    ...(current.current.coffeeRewards ?? []).filter(
+                      (r) => r.storeId !== id,
+                    ),
+                    coffeeReward,
+                  ],
+                }
+              : {}),
+          };
+          current.current = next;
+          setData(next);
+          menuTimes.current.set(key, Date.now());
+          return rows;
+        })
+        .finally(() => menuLoads.current.delete(key));
+      menuLoads.current.set(key, request);
+      return request;
+    },
+    [],
+  );
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollToTop = useCallback(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -118,11 +174,18 @@ export default function App() {
   const refresh = useCallback(async () => {
     const n = ++generation.current;
     const next = scopeCafeBootstrap(
-      await api<Bootstrap>("/bootstrap"),
+      await api<Bootstrap>("/bootstrap?menus=deferred"),
       preferredStoreId,
     );
     if (n === generation.current) {
       const previous = current.current;
+      if (identity(previous) !== identity(next)) {
+        accountEpoch.current++;
+        menuTimes.current.clear();
+      }
+      next.menu = identity(previous) === identity(next) ? previous.menu : [];
+      if (identity(previous) === identity(next))
+        next.coffeeRewards = previous.coffeeRewards;
       if (
         (next.user?.role === "owner" && !previous.user) ||
         (previous.user &&
@@ -148,8 +211,13 @@ export default function App() {
           ? (next.user.storeId ?? "")
           : s || next.stores[0]?.id || "",
       );
+      if (["Menu", "Cafe menu", "View cart"].includes(pageNow.current)) {
+        const id = next.user?.role === "owner" ? next.user.storeId : undefined;
+        const ids = id ? [id] : [...new Set(next.menu.map((m) => m.storeId))];
+        await Promise.all(ids.map((id) => loadMenu(id, true)));
+      }
     }
-  }, []);
+  }, [loadMenu]);
   const nav = useCallback((next: string) => {
     const user = current.current.user;
     if (!user && !publicPages.includes(next)) next = "Sign up";
@@ -186,6 +254,8 @@ export default function App() {
   const logout = useCallback(async () => {
     await api("/auth/logout", {});
     await setSession(null);
+    accountEpoch.current++;
+    menuTimes.current.clear();
     setCart([]);
     setOwnerReport(null);
     setLastOrder(null);
@@ -203,7 +273,7 @@ export default function App() {
     try {
       await Promise.all([initializeSession(), prepareFonts()]);
       const next = scopeCafeBootstrap(
-        await api<Bootstrap>("/bootstrap"),
+        await api<Bootstrap>("/bootstrap?menus=deferred"),
         preferredStoreId,
       );
       current.current = next;
@@ -279,17 +349,21 @@ export default function App() {
         refreshing = false;
       }
     };
-    const interval = setInterval(() => {
-      if (current.current.user) void update();
-    }, 10000);
+    const delay = page === "View cart" ? 0 : page === "Orders" ? 15000 : 60000;
+    const interval = delay
+      ? setInterval(() => {
+          if (current.current.user && appIsVisible()) void update();
+        }, delay)
+      : undefined;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void update();
+      if (state === "active" && page !== "View cart" && appIsVisible())
+        void update();
     });
     return () => {
       clearInterval(interval);
       subscription.remove();
     };
-  }, [refresh]);
+  }, [refresh, page]);
   useEffect(() => {
     if (!drawer) return;
     slide.setValue(240);
@@ -327,12 +401,19 @@ export default function App() {
     }
     setStore(id);
   }
-  function reorder(order: Order) {
+  async function reorder(order: Order) {
     if (!data.stores.some((store) => store.id === order.storeId)) {
       setMessage("This cafe is no longer available for orders.");
       return;
     }
-    const { lines, unavailable } = reorderCart(order, data.menu);
+    let menu: MenuItem[];
+    try {
+      menu = await loadMenu(order.storeId, true);
+    } catch (e) {
+      setMessage(apiErrorMessage(e));
+      return;
+    }
+    const { lines, unavailable } = reorderCart(order, menu);
     if (!lines.length) {
       setMessage(
         "These items or their selected options are no longer available.",
@@ -606,6 +687,7 @@ export default function App() {
         setOwnerReport,
         data,
         refresh,
+        loadMenu,
         nav,
         goBack: back,
         reviewVoucherPurchase,
@@ -795,6 +877,8 @@ export default function App() {
               </View>
               <Transition route={page}>
                 <ScrollView
+                  onScroll={notifyMenuScroll}
+                  scrollEventThrottle={100}
                   ref={scroll}
                   keyboardShouldPersistTaps="handled"
                   contentContainerStyle={{ flexGrow: 1 }}

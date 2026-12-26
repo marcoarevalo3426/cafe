@@ -1,4 +1,7 @@
 export interface Storage {
+  readScope?<T>(fn: () => T): T;
+  getAsset?(hash: string): Promise<Buffer | undefined>;
+  putAsset?(hash: string, bytes: Buffer): Promise<void>;
   initialize(): Promise<void>;
   list<T>(kind: string): Promise<T[]>;
   get<T>(kind: string, id: string): Promise<T | undefined>;

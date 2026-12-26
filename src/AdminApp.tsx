@@ -151,6 +151,8 @@ export default function AdminApp() {
     nav("Review voucher order");
   };
   const value: AppContextValue = {
+    loadMenu: async (storeId) =>
+      (await api(`/cafes/${encodeURIComponent(storeId)}/menu`)).menu,
     data,
     refresh,
     nav,

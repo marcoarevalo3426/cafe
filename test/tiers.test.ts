@@ -297,10 +297,11 @@ test("HTTP tier edits are Admin-only, uploaded images cannot bypass tier checks,
     image: prepared.image,
   });
   assert.equal(saved.status, 200);
-  assert.ok(
-    Buffer.from((await saved.json()).image.split(",")[1], "base64").length <=
-      MENU_IMAGE_STORED_BYTES,
-  );
+  const savedImage = (await saved.json()).image;
+  assert.match(savedImage, /^\/api\/menu-assets\/[a-f0-9]{64}$/);
+  const asset = await fetch(new URL(savedImage, base));
+  assert.equal(asset.status, 200);
+  assert.ok((await asset.arrayBuffer()).byteLength <= MENU_IMAGE_STORED_BYTES);
   assert.equal(
     (
       await post("/menu/image/prepare", customerLogin.token, {

@@ -51,6 +51,9 @@ import AppLogo from "./AppLogo";
 import { cafePlan, normalizeTier } from "./tiers";
 import InfoIcon from "./InfoIcon";
 import { coffeeRewardDiscount, isCoffeeItem } from "./coffee-rewards";
+import { useCafeMenu } from "./useCafeMenu";
+import { MenuImage, MenuImageProvider } from "./MenuImages";
+import { appIsVisible, apiBase } from "./platform";
 
 function CafeMapButton({ store }: { store: Pick<Store, "name" | "address"> }) {
   if (!store.address.trim()) return null;
@@ -158,6 +161,7 @@ export function MyCafe() {
 export function CafeMenu() {
   const { data, nav, storeId, setSelectedItem, cart } = useApp();
   const [filter, setFilter] = useState("All");
+  const menuState = useCafeMenu(storeId);
   const store = data.stores.find((s) => s.id === storeId);
   const plan = cafePlan(store, data.tierPlans);
   const menuLogo =
@@ -165,99 +169,114 @@ export function CafeMenu() {
     (normalizeTier(store?.tier) !== "basic" ? data.appLogo : undefined);
   const menu = data.menu.filter((m) => m.storeId === storeId);
   const categories = ["All", ...new Set(menu.map((m) => m.category))];
+  if (menuState.loading)
+    return (
+      <Section>
+        <Small>Loading menu…</Small>
+      </Section>
+    );
+  if (menuState.error)
+    return (
+      <Section>
+        <ErrorText>{menuState.error}</ErrorText>
+        <Btn onPress={menuState.retry}>Try again</Btn>
+      </Section>
+    );
   return (
-    <Section>
-      <CafeBanner
-        uri={store?.banner}
-        label={`${store?.name ?? "Cafe"} banner`}
-      />
-      <Row>
-        {!!menuLogo && (
-          <AppLogo
-            uri={menuLogo}
-            label={`${store?.name ?? "Cafe"} logo`}
-            maxWidth={120}
-          />
-        )}
-        <Copy style={{ flex: 1, fontSize: 20, fontWeight: "600" }}>
-          {store?.name ?? "Cafe"}
-        </Copy>
-        {store && <CafeMapButton store={store} />}
-      </Row>
-      <CoffeeRewards storeId={storeId} />
-      <ScrollView
-        horizontal
-        accessibilityRole="tablist"
-        accessibilityLabel="Menu categories"
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
-      >
-        {categories.map((category) => (
-          <Pressable
-            key={category}
-            accessibilityRole="tab"
-            accessibilityLabel={category}
-            accessibilityState={{ selected: filter === category }}
-            onPress={() => setFilter(category)}
-            style={({ pressed }) => ({
-              minHeight: 44,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-              borderWidth: 1,
-              borderColor: "#2c2c2c",
-              borderRadius: 8,
-              justifyContent: "center",
-              backgroundColor: filter === category ? "#000" : "#fff",
-              opacity: pressed ? 0.75 : 1,
-            })}
-          >
-            <Copy style={{ color: filter === category ? "#fff" : "#000" }}>
-              {category}
-            </Copy>
-          </Pressable>
-        ))}
-      </ScrollView>
-      {menu
+    <MenuImageProvider
+      urls={menu
         .filter((m) => filter === "All" || m.category === filter)
-        .map((item) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Order ${item.subcategory}`}
-            key={item.id}
-            onPress={() => {
-              setSelectedItem(item);
-              nav("Menu item");
-            }}
-            style={{
-              paddingBottom: 20,
-              borderBottomWidth: 1,
-              borderColor: "#d9d9d9",
-              gap: 8,
-            }}
-          >
-            <Row>
-              {plan.menuImages && !!item.image && (
-                <Image
-                  source={{ uri: item.image }}
-                  accessibilityLabel={item.subcategory}
-                  style={{ width: 80, height: 80, borderRadius: 8 }}
-                  resizeMode="cover"
-                />
-              )}
-              <Copy style={{ flex: 1, fontWeight: "600" }}>
-                {item.subcategory}
+        .map((m) => m.image)
+        .filter((url): url is string => !!url)}
+    >
+      <Section>
+        <CafeBanner
+          uri={store?.banner}
+          label={`${store?.name ?? "Cafe"} banner`}
+        />
+        <Row>
+          {!!menuLogo && (
+            <AppLogo
+              uri={menuLogo}
+              label={`${store?.name ?? "Cafe"} logo`}
+              maxWidth={120}
+            />
+          )}
+          <Copy style={{ flex: 1, fontSize: 20, fontWeight: "600" }}>
+            {store?.name ?? "Cafe"}
+          </Copy>
+          {store && <CafeMapButton store={store} />}
+        </Row>
+        <CoffeeRewards storeId={storeId} />
+        <ScrollView
+          horizontal
+          accessibilityRole="tablist"
+          accessibilityLabel="Menu categories"
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
+        >
+          {categories.map((category) => (
+            <Pressable
+              key={category}
+              accessibilityRole="tab"
+              accessibilityLabel={category}
+              accessibilityState={{ selected: filter === category }}
+              onPress={() => setFilter(category)}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderWidth: 1,
+                borderColor: "#2c2c2c",
+                borderRadius: 8,
+                justifyContent: "center",
+                backgroundColor: filter === category ? "#000" : "#fff",
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
+              <Copy style={{ color: filter === category ? "#fff" : "#000" }}>
+                {category}
               </Copy>
-              <Copy>＋</Copy>
-            </Row>
-          </Pressable>
-        ))}
-      {!menu.length && <Empty>The cafe is still preparing its menu.</Empty>}
-      {cart.length > 0 && (
-        <Btn onPress={() => nav("View cart")}>
-          View Cart ({cart.reduce((s, l) => s + l.quantity, 0)})
-        </Btn>
-      )}
-    </Section>
+            </Pressable>
+          ))}
+        </ScrollView>
+        {menu
+          .filter((m) => filter === "All" || m.category === filter)
+          .map((item) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Order ${item.subcategory}`}
+              key={item.id}
+              onPress={() => {
+                setSelectedItem(item);
+                nav("Menu item");
+              }}
+              style={{
+                paddingBottom: 20,
+                borderBottomWidth: 1,
+                borderColor: "#d9d9d9",
+                gap: 8,
+              }}
+            >
+              <Row>
+                {plan.menuImages && !!item.image && (
+                  <MenuImage uri={item.image} label={item.subcategory} />
+                )}
+                <Copy style={{ flex: 1, fontWeight: "600" }}>
+                  {item.subcategory}
+                </Copy>
+                <Copy>＋</Copy>
+              </Row>
+            </Pressable>
+          ))}
+        {!menu.length && <Empty>The cafe is still preparing its menu.</Empty>}
+        {cart.length > 0 && (
+          <Btn onPress={() => nav("View cart")}>
+            View Cart ({cart.reduce((s, l) => s + l.quantity, 0)})
+          </Btn>
+        )}
+      </Section>
+    </MenuImageProvider>
   );
 }
 export function MenuItemScreen() {
@@ -298,7 +317,11 @@ export function MenuItemScreen() {
       ).menuImages &&
         !!item.image && (
           <Image
-            source={{ uri: item.image }}
+            source={{
+              uri: item.image.startsWith("/")
+                ? apiBase + item.image
+                : item.image,
+            }}
             accessibilityLabel={item.subcategory}
             style={{ width: "100%", height: 220, borderRadius: 8 }}
             resizeMode="cover"
@@ -377,6 +400,7 @@ export function Cart() {
     setLastOrder,
     notice,
   } = useApp();
+  const menuState = useCafeMenu(storeId);
   const [paymentChoice, setPaymentChoice] = useState<CartPaymentChoice | null>(
       null,
     ),
@@ -557,7 +581,6 @@ export function Cart() {
       if (r.url) {
         setPendingRewardAmount(r.coffeeRewardAmount ?? 0);
         setPending(r.checkoutId);
-        await refresh();
         if (r.embedded) {
           setCardUrl(r.url);
           setCardModal(true);
@@ -608,15 +631,28 @@ export function Cart() {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      await checkLatest.current(true, () => active);
-      if (active) timer = setTimeout(() => void poll(), 4000);
+      if (appIsVisible()) await checkLatest.current(true, () => active);
+      if (active) timer = setTimeout(() => void poll(), 12000);
     };
-    timer = setTimeout(() => void poll(), 4000);
+    timer = setTimeout(() => void poll(), 12000);
     return () => {
       active = false;
       clearTimeout(timer);
     };
   }, [pending]);
+  if (menuState.loading)
+    return (
+      <Section>
+        <Small>Loading cart…</Small>
+      </Section>
+    );
+  if (menuState.error)
+    return (
+      <Section>
+        <ErrorText>{menuState.error}</ErrorText>
+        <Btn onPress={menuState.retry}>Try again</Btn>
+      </Section>
+    );
   return (
     <Section>
       {!cart.length ? (

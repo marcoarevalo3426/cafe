@@ -1,5 +1,58 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
+
+export function assetRestoreTransactions(table, items, rows) {
+  const groups = new Map();
+  for (const item of items) {
+    const match = /^cafe:menu-asset:([a-f0-9]{64})$/.exec(item.pk?.S ?? "");
+    if (!match) continue;
+    assert(
+      /^\d{6}$/.test(item.sk?.S ?? "") && typeof item.payload?.B === "string",
+      "Invalid menu asset chunk.",
+    );
+    const parts = groups.get(match[1]) ?? [];
+    parts.push(item);
+    groups.set(match[1], parts);
+  }
+  const needed = new Set(
+    (rows.menu ?? [])
+      .map(
+        (item) =>
+          /^\/api\/menu-assets\/([a-f0-9]{64})$/.exec(item.image ?? "")?.[1],
+      )
+      .filter(Boolean),
+  );
+  return [...needed].map((hash) => {
+    const parts = groups.get(hash);
+    assert(parts?.length, "Bundle is missing a referenced menu image.");
+    parts.sort((a, b) => a.sk.S.localeCompare(b.sk.S));
+    parts.forEach((part, index) =>
+      assert.equal(
+        part.sk.S,
+        String(index).padStart(6, "0"),
+        "Missing menu image chunk.",
+      ),
+    );
+    const bytes = Buffer.concat(
+      parts.map((part) => Buffer.from(part.payload.B, "base64")),
+    );
+    assert(
+      bytes.length <= 1048576 &&
+        createHash("sha256").update(bytes).digest("hex") === hash,
+      "Invalid menu asset checksum.",
+    );
+    return {
+      TransactItems: parts.map((Item) => ({
+        Put: {
+          TableName: table,
+          Item,
+          ConditionExpression: "attribute_not_exists(pk)",
+        },
+      })),
+      ClientRequestToken: randomUUID(),
+    };
+  });
+}
 import { execFileSync } from "node:child_process";
 
 export function aws(args, { region, profile } = {}) {

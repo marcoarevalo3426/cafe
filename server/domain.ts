@@ -1,4 +1,5 @@
 import { passwordRecoveryEmail } from "./password-recovery-email";
+import { menuAssetHash, readMenuImage, storeMenuImage } from "./menu-assets";
 import {
   queueSquareOrder,
   requestSquareOrderState,
@@ -1499,6 +1500,10 @@ export class Domain {
     let image = item?.image;
     if (body.image !== undefined) {
       assert(typeof body.image === "string", "Choose a menu image.");
+      if (/^https?:\/\//.test(body.image)) {
+        const path = new URL(body.image).pathname;
+        if (menuAssetHash(path)) body = { ...body, image: path };
+      }
       if (body.image !== image) {
         if (body.image) {
           assert(
@@ -1506,9 +1511,22 @@ export class Domain {
             "Menu images are not included in this cafe's tier.",
             403,
           );
-          image = (
-            await (await import("./menu-image")).prepareMenuImage(body.image)
-          ).image;
+          if (menuAssetHash(body.image)) {
+            assert(
+              await readMenuImage(this.db, menuAssetHash(body.image)!),
+              "Menu image not found.",
+              404,
+            );
+            image = body.image;
+          } else
+            image = await storeMenuImage(
+              this.db,
+              (
+                await (
+                  await import("./menu-image")
+                ).prepareMenuImage(body.image)
+              ).image,
+            );
         } else image = "";
       }
     }
@@ -2883,6 +2901,7 @@ export class Domain {
   }
   async bootstrap(
     user: User | null,
+    deferMenus = false,
   ): Promise<Omit<Bootstrap, "paymentsEnabled" | "cards">> {
     const allStores = (await this.db.list<Store>("stores")).filter(
       (store) => !store.registrationPending || user?.role === "admin",
@@ -2909,14 +2928,16 @@ export class Domain {
         };
       }),
     );
-    const menu = (await this.db.list<MenuItem>("menu")).map((item) => {
-      const store = stores.find((row) => row.id === item.storeId);
-      return user?.role === "owner" ||
-        user?.role === "admin" ||
-        plans[normalizeTier(store?.tier)].menuImages
-        ? item
-        : { ...item, image: undefined };
-    });
+    const menu = (deferMenus ? [] : await this.db.list<MenuItem>("menu")).map(
+      (item) => {
+        const store = stores.find((row) => row.id === item.storeId);
+        return user?.role === "owner" ||
+          user?.role === "admin" ||
+          plans[normalizeTier(store?.tier)].menuImages
+          ? item
+          : { ...item, image: undefined };
+      },
+    );
     const settings = (await this.db.get<{
       subscriptionPrice: number;
       defaultLogo?: string;
@@ -2939,7 +2960,7 @@ export class Domain {
     const admin = user.role === "admin";
     return {
       user: { ...user, stripeCustomer: undefined },
-      ...(user.role === "customer"
+      ...(user.role === "customer" && !deferMenus
         ? {
             coffeeRewards: await Promise.all(
               allStores.map((store) => this.coffeeProgress(user.id, store)),

@@ -206,7 +206,7 @@ test("paused restore changes only execution controls and retains database protec
   );
   assert.equal(
     template.Resources.ApiFunction.Properties.ReservedConcurrentExecutions,
-    3,
+    10,
   );
   assert.equal(template.Resources.WorkerSchedule.Properties.State, "ENABLED");
 });

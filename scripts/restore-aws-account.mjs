@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import {
   aws,
+  assetRestoreTransactions,
   decodeSnapshot,
   prepareAccountRestore,
   pausedTemplate,
@@ -58,6 +59,7 @@ async function main() {
   );
   const rows = prepareAccountRestore(decodeSnapshot(raw.snapshot.Items));
   restoreTransaction("preflight", rows); // check size and schema before provisioning
+  assetRestoreTransactions("preflight", raw.snapshot.Items, rows);
   const template = JSON.parse(await readFile("infra/aws-test.json", "utf8"));
   const paused = pausedTemplate(template);
   // list-stacks errors (including AccessDenied) must not be interpreted as an empty account.
@@ -168,6 +170,21 @@ async function main() {
   );
   const transactionFile = resolve("build/account-restore-transaction.json");
   try {
+    for (const transaction of assetRestoreTransactions(
+      table,
+      raw.snapshot.Items,
+      rows,
+    )) {
+      await writeFile(transactionFile, JSON.stringify(transaction), {
+        mode: 0o600,
+      });
+      call([
+        "dynamodb",
+        "transact-write-items",
+        "--cli-input-json",
+        `file://${transactionFile}`,
+      ]);
+    }
     await writeFile(
       transactionFile,
       JSON.stringify(restoreTransaction(table, rows)),

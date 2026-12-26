@@ -20,8 +20,27 @@ import { money, type MenuItem, type MenuGroup } from "./types";
 import { prebuiltMenuCategories } from "./prebuilt-menu-categories";
 import { chooseFile } from "./platform";
 import { cafePlan, MENU_IMAGE_UPLOAD_BYTES } from "./tiers";
+import { useCafeMenu } from "./useCafeMenu";
 const uid = () => Math.random().toString(36).slice(2, 14);
 export default function MenuBuilder() {
+  const { data } = useApp();
+  const menu = useCafeMenu(data.user?.storeId ?? "");
+  if (menu.loading)
+    return (
+      <Section>
+        <Small>Loading menu…</Small>
+      </Section>
+    );
+  if (menu.error)
+    return (
+      <Section>
+        <Copy>{menu.error}</Copy>
+        <Btn onPress={menu.retry}>Try again</Btn>
+      </Section>
+    );
+  return <MenuBuilderForm />;
+}
+function MenuBuilderForm() {
   const { data, run, refresh, scrollToTop } = useApp();
   const [mode, setMode] = useState("templates"),
     [category, setCategory] = useState(""),

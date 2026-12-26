@@ -24,6 +24,7 @@
     "build:server": "node scripts/build-server.mjs",
     "prepare:hosting": "node scripts/prepare-hosting.mjs",
     "migrate:sqlite": "node --env-file-if-exists=.env --import tsx scripts/migrate-sqlite.ts",
+    "migrate:menu-images": "node --env-file-if-exists=.env --import tsx scripts/migrate-menu-images.ts",
     "verify:services": "node --env-file-if-exists=.env --import tsx scripts/verify-services.ts",
     "test:mysql": "node --import tsx scripts/test-mysql.ts",
     "build:aws": "node scripts/build-aws.mjs",

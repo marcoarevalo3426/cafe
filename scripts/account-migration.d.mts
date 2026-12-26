@@ -20,3 +20,8 @@ export function consistentSnapshot(
   call: (args: string[]) => any,
   table: string,
 ): Promise<{ revision: string; Items: any[] }>;
+export function assetRestoreTransactions(
+  table: string,
+  items: any[],
+  rows: Record<string, any[]>,
+): { TransactItems: any[]; ClientRequestToken: string }[];

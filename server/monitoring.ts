@@ -622,6 +622,27 @@ export class Monitoring {
 // Selected business mutations and their audit entry commit in one transaction.
 // No request bodies, passwords, voucher codes or payment credentials enter logs.
 export class AuditedStorage implements Storage {
+  readScope<T>(fn: () => T): T {
+    return this.base.readScope ? this.base.readScope(fn) : fn();
+  }
+  getAsset(hash: string): Promise<Buffer | undefined> {
+    return this.watch("asset-read", "menuAssets", async () =>
+      this.base.getAsset
+        ? this.base.getAsset(hash)
+        : this.base
+            .get<{ data: string }>("menuAssets", hash)
+            .then((row) => (row ? Buffer.from(row.data, "base64") : undefined)),
+    );
+  }
+  async putAsset(hash: string, bytes: Buffer) {
+    await this.watch("asset-write", "menuAssets", () =>
+      this.base.putAsset
+        ? this.base.putAsset(hash, bytes)
+        : this.base
+            .put("menuAssets", { id: hash, data: bytes.toString("base64") })
+            .then(() => {}),
+    );
+  }
   private failures = new WeakSet<object>();
   private async watch<T>(
     operation: string,

@@ -375,7 +375,8 @@
           "must": [
             "Local demo must remain disabled",
             "Guest sessions access only order checkout/status; account and card management require an account; passwords stay server-side",
-            "Admin and main sites share this function and ProductionData; allow only their explicitly configured origins"
+            "Admin and main sites share this function and ProductionData; allow only their explicitly configured origins",
+            "API concurrency is capped at 10 for checkout headroom; keep image prefetch bounded and avoid full bootstrap polling during checkout"
           ]
         }
       },
@@ -390,7 +391,7 @@
         "Handler": "index.handler",
         "MemorySize": 256,
         "Timeout": 28,
-        "ReservedConcurrentExecutions": 3,
+        "ReservedConcurrentExecutions": 10,
         "Role": {
           "Fn::GetAtt": [
             "RuntimeRole",
@@ -619,8 +620,16 @@
         "StageName": "$default",
         "AutoDeploy": true,
         "DefaultRouteSettings": {
-          "ThrottlingBurstLimit": 10,
-          "ThrottlingRateLimit": 5
+          "ThrottlingBurstLimit": 40,
+          "ThrottlingRateLimit": 20
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Bound API request rate while allowing visible menu images and checkout traffic alongside scoped background refreshes",
+          "must": [
+            "Rate 20/s and burst 40 complement the 10-invocation API concurrency cap; payment POSTs remain idempotent"
+          ]
         }
       }
     },

@@ -1,4 +1,5 @@
 import express from "express";
+import { imageContentType, readMenuImage } from "./menu-assets";
 import { BRAND_IDENTITY } from "../src/brand-logo";
 import { normalizeTier } from "../src/tiers";
 import { actorContext, actorFor } from "./monitoring";
@@ -212,10 +213,26 @@ export function createApp(
   // Parse before asynchronous middleware: Lambda's synthetic request already has
   // a Buffer body and can otherwise appear complete before body-parser runs.
   // The Stripe route above must retain its raw body for signature verification.
+  app.get("/api/menu-assets/:hash", async (req, res) => {
+    const hash = String(req.params.hash);
+    assert(/^[a-f0-9]{64}$/.test(hash), "Image not found.", 404);
+    const bytes = await readMenuImage(d.db, hash);
+    assert(bytes, "Image not found.", 404);
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("ETag", `"${hash}"`);
+    if (req.headers["if-none-match"] === `"${hash}"`)
+      return res.status(304).end();
+    res.type(imageContentType(bytes)).send(bytes);
+  });
   app.use("/api/profile/banner/prepare", express.json({ limit: "6mb" }));
   app.use("/api/menu/image/prepare", express.json({ limit: "12mb" }));
   app.use("/api/menu", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "1mb" }));
+  // Establish the async read scope after body parsing, so POST continuations
+  // receive the same request cache as GET handlers.
+  app.use((_req, _res, next) =>
+    d.db.readScope ? d.db.readScope(next) : next(),
+  );
   app.use(
     "/api",
     rateLimit({
@@ -497,7 +514,10 @@ export function createApp(
       res.locals.user = null;
       res.clearCookie(sessionCookieName(req), { path: "/" });
     }
-    const result = await d.bootstrap(res.locals.user);
+    const result = await d.bootstrap(
+      res.locals.user,
+      req.query.menus === "deferred",
+    );
     let cards: SavedCard[] = [];
     let paymentWarning: string | undefined;
     try {
@@ -542,6 +562,31 @@ export function createApp(
       cards,
       paymentWarning,
       testingModeAvailable: testingAvailable(req),
+    });
+  });
+  app.get("/api/cafes/:id/menu", async (req, res) => {
+    const store = await d.db.get<Store>("stores", String(req.params.id));
+    assert(
+      store &&
+        (!store.registrationPending ||
+          res.locals.user?.role === "admin" ||
+          res.locals.user?.id === store.ownerId),
+      "Cafe not found.",
+      404,
+    );
+    const showImages =
+      (await d.storePlan(store)).menuImages ||
+      res.locals.user?.role === "admin" ||
+      (res.locals.user?.role === "owner" &&
+        res.locals.user.storeId === store.id);
+    const rows = await d.db.list<import("../src/types").MenuItem>("menu");
+    res.json({
+      menu: rows
+        .filter((item) => item.storeId === store.id)
+        .map((item) => (showImages ? item : { ...item, image: undefined })),
+      ...(res.locals.user?.role === "customer"
+        ? { coffeeReward: await d.coffeeProgress(res.locals.user.id, store) }
+        : {}),
     });
   });
   app.post("/api/menu/template", auth, async (req, res) => {

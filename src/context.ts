@@ -13,6 +13,7 @@ export interface AppContextValue {
   setOwnerReport: (report: OwnerOrderReport | null) => void;
   data: Bootstrap;
   refresh: () => Promise<void>;
+  loadMenu: (storeId: string, force?: boolean) => Promise<MenuItem[]>;
   nav: (page: string) => void;
   goBack: () => boolean;
   reviewVoucherPurchase: (purchase: PendingVoucherPurchase) => void;

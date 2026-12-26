@@ -26,6 +26,39 @@ const copy = <T>(value: T): T => structuredClone(value);
 // MySQL remains the adapter for larger deployments; no partial batch writes are used.
 export class DynamoDatabase implements Storage {
   private context = new AsyncLocalStorage<Snapshot>();
+  private reads = new AsyncLocalStorage<Map<string, Promise<Row[]>>>();
+  readScope<T>(fn: () => T): T {
+    return this.reads.run(new Map(), fn);
+  }
+  private async collection(kind: string): Promise<Row[]> {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const revision = await this.revision();
+      const pieces: Buffer[] = [];
+      let cursor: Record<string, any> | undefined;
+      do {
+        const response = await this.client.send(
+          new QueryCommand({
+            TableName: this.table,
+            KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
+            ExpressionAttributeValues: {
+              ":pk": this.pk,
+              ":prefix": `data#${kind}#`,
+            },
+            ConsistentRead: true,
+            ExclusiveStartKey: cursor,
+          }),
+        );
+        for (const item of response.Items ?? [])
+          pieces.push(Buffer.from(item.payload));
+        cursor = response.LastEvaluatedKey;
+      } while (cursor);
+      if (revision === (await this.revision()))
+        return pieces.length
+          ? JSON.parse(Buffer.concat(pieces).toString("utf8"))
+          : [];
+    }
+    throw new AppError("The database is busy. Please try again.", 503);
+  }
   constructor(
     private table = process.env.DYNAMODB_TABLE ?? "",
     private client: Client = DynamoDBDocumentClient.from(
@@ -90,8 +123,71 @@ export class DynamoDatabase implements Storage {
     throw new AppError("The test database is busy. Please try again.", 503);
   }
   async list<T>(kind: string): Promise<T[]> {
-    const state = this.context.getStore() ?? (await this.snapshot());
-    return copy(state.rows.get(kind) ?? []) as T[];
+    if (!/^[a-zA-Z0-9_-]{1,40}$/.test(kind))
+      throw new Error("Invalid record kind.");
+    const state = this.context.getStore();
+    if (state) return copy(state.rows.get(kind) ?? []) as T[];
+    const cache = this.reads.getStore();
+    let pending = cache?.get(kind);
+    if (!pending) {
+      pending = this.collection(kind);
+      cache?.set(kind, pending);
+      void pending.catch(() => {
+        if (cache && cache.get(kind) === pending) cache.delete(kind);
+      });
+    }
+    return copy(await pending) as T[];
+  }
+  async getAsset(hash: string): Promise<Buffer | undefined> {
+    if (!/^[a-f0-9]{64}$/.test(hash)) return;
+    const pieces: Buffer[] = [];
+    let cursor: Record<string, any> | undefined;
+    do {
+      const response = await this.client.send(
+        new QueryCommand({
+          TableName: this.table,
+          KeyConditionExpression: "pk = :pk",
+          ExpressionAttributeValues: { ":pk": `${this.pk}:menu-asset:${hash}` },
+          ConsistentRead: true,
+          ExclusiveStartKey: cursor,
+        }),
+      );
+      for (const item of response.Items ?? [])
+        pieces.push(Buffer.from(item.payload));
+      cursor = response.LastEvaluatedKey;
+    } while (cursor);
+    if (pieces.length) return Buffer.concat(pieces);
+    // Compatibility with local MySQL exports made before immutable assets were
+    // separated into their own DynamoDB partitions.
+    const legacy = (
+      await this.list<{ id: string; data: string }>("menuAssets")
+    ).find((row) => row.id === hash);
+    return legacy ? Buffer.from(legacy.data, "base64") : undefined;
+  }
+  async putAsset(hash: string, bytes: Buffer) {
+    if (
+      !/^[a-f0-9]{64}$/.test(hash) ||
+      !bytes.length ||
+      bytes.length > 1_048_576
+    )
+      throw new Error("Invalid menu asset.");
+    const items = [];
+    for (
+      let offset = 0, index = 0;
+      offset < bytes.length;
+      offset += chunkBytes, index++
+    )
+      items.push({
+        Put: {
+          TableName: this.table,
+          Item: {
+            pk: `${this.pk}:menu-asset:${hash}`,
+            sk: String(index).padStart(6, "0"),
+            payload: bytes.subarray(offset, offset + chunkBytes),
+          },
+        },
+      });
+    await this.client.send(new TransactWriteCommand({ TransactItems: items }));
   }
   async get<T>(kind: string, id: string): Promise<T | undefined> {
     return (await this.list<Row>(kind)).find((row) => row.id === id) as
@@ -182,6 +278,7 @@ export class DynamoDatabase implements Storage {
     );
   }
   async atomic<T>(fn: () => Promise<T>): Promise<T> {
+    this.reads.getStore()?.clear();
     const parent = this.context.getStore();
     if (parent) {
       const saved = copy(parent.rows);
@@ -197,6 +294,7 @@ export class DynamoDatabase implements Storage {
       const result = await this.context.run(state, fn);
       try {
         await this.commit(state);
+        this.reads.getStore()?.clear();
         return result;
       } catch (error: any) {
         const conflict =
