@@ -69,6 +69,8 @@ const config = Object.fromEntries(
     "PAYMENT_ENCRYPTION_KEY",
     "STRIPE_SECRET_KEY",
     "STRIPE_WEBHOOK_SECRET",
+    "SQUARE_WEBHOOK_SIGNATURE_KEY",
+    "SQUARE_WEBHOOK_URL",
     "EXPO_ACCESS_TOKEN",
   ].map((key) => [key, env[key]]),
 );
@@ -90,6 +92,19 @@ if (!config.PAYMENT_ENCRYPTION_KEY) {
     config.PAYMENT_ENCRYPTION_KEY = JSON.parse(
       previous.Parameter.Value,
     ).PAYMENT_ENCRYPTION_KEY;
+  } catch (error) {
+    if (!String(error.stderr ?? "").includes("ParameterNotFound")) throw error;
+  }
+}
+// Preserve webhook validation on ordinary releases when hosting settings omit it.
+if (!config.SQUARE_WEBHOOK_SIGNATURE_KEY) {
+  try {
+    const previous = JSON.parse(
+      json(["ssm", "get-parameter", "--name", parameter, "--with-decryption"])
+        .Parameter.Value,
+    );
+    config.SQUARE_WEBHOOK_SIGNATURE_KEY = previous.SQUARE_WEBHOOK_SIGNATURE_KEY;
+    config.SQUARE_WEBHOOK_URL ??= previous.SQUARE_WEBHOOK_URL;
   } catch (error) {
     if (!String(error.stderr ?? "").includes("ParameterNotFound")) throw error;
   }

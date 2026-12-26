@@ -29,6 +29,8 @@ async function loadConfiguration() {
       "STRIPE_WEBHOOK_SECRET",
       "EXPO_ACCESS_TOKEN",
       "PAYMENT_ENCRYPTION_KEY",
+      "SQUARE_WEBHOOK_SIGNATURE_KEY",
+      "SQUARE_WEBHOOK_URL",
     ])
       if (typeof values[key] === "string") process.env[key] = values[key];
   }

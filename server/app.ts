@@ -28,6 +28,7 @@ import {
   canChangeProtectedAccountType,
 } from "../src/allowed-accounts";
 import { SquarePayments } from "./square";
+import { SquareOrders } from "./square-orders";
 import { squarePage, squareClientScript } from "./square-page";
 import { saveTestingCard, testingCards } from "./testing-cards";
 import type { User, Store, Voucher, SavedCard } from "../src/types";
@@ -42,6 +43,7 @@ export function createApp(
       (production ? "" : "http://localhost:8081"),
     basePath = process.env.APP_BASE_PATH ?? "",
     squarePayments,
+    orderSync,
     awsMonitoring = new AwsMonitoring(),
   }: {
     origin?: string;
@@ -50,10 +52,12 @@ export function createApp(
     alternateOrigin?: string;
     basePath?: string;
     squarePayments?: SquarePayments;
+    orderSync?: SquareOrders;
     awsMonitoring?: AwsMonitoring;
   } = {},
 ) {
   const square = squarePayments ?? new SquarePayments(d);
+  const squareOrders = orderSync ?? new SquareOrders(d, square);
   const paymentsMonitor = new PaymentMonitoring(d, square, stripe);
   const prefix = normalizeBasePath(basePath);
   const paymentAppUrl = (req: express.Request, res: express.Response) =>
@@ -99,6 +103,18 @@ export function createApp(
     }),
   );
   app.get("/health", (_req, res) => res.json({ ok: true }));
+  app.post(
+    ["/hooks", "/api/square/webhook"],
+    express.raw({ type: "application/json", limit: "256kb" }),
+    async (req, res) => {
+      assert(Buffer.isBuffer(req.body), "Expected a Square JSON event.");
+      await squareOrders.acceptWebhook(
+        req.body,
+        String(req.headers["x-square-hmacsha256-signature"] ?? ""),
+      );
+      res.status(202).json({ received: true });
+    },
+  );
   app.post(
     "/api/stripe/webhook",
     express.raw({ type: "application/json" }),
@@ -623,6 +639,10 @@ export function createApp(
     await d.db.atomic(
       async () => await d.completeOrder(res.locals.user, text(req.body.id)),
     );
+    res.json({ ok: true });
+  });
+  app.post("/api/orders/cancel", auth, async (req, res) => {
+    await d.cancelOrder(res.locals.user, text(req.body.id));
     res.json({ ok: true });
   });
   app.post("/api/orders/ready/read", auth, async (req, res) => {

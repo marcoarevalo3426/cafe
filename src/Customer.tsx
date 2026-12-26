@@ -392,6 +392,14 @@ export function Cart() {
     name: string;
   } | null>(null);
   const userId = data.user?.id ?? "";
+  const [phoneChoice, setPhoneChoice] = useState<{
+    userId: string;
+    phone: string;
+  } | null>(null);
+  const customerPhone =
+    phoneChoice?.userId === userId
+      ? phoneChoice.phone
+      : (data.user?.phone ?? "");
   const orderName =
     nameChoice?.userId === userId
       ? nameChoice.name
@@ -520,6 +528,7 @@ export function Cart() {
           type: "order",
           useCoffeeReward: !forceCard && useCoffeeReward,
           orderName,
+          customerPhone,
           storeId,
           lines: cart,
           useVouchers: payingWithVoucher,
@@ -615,6 +624,18 @@ export function Cart() {
               autoCapitalize="words"
               onChange={(value) => {
                 setNameChoice({ userId, name: cleanOrderName(value) });
+                key.current = requestKey();
+              }}
+            />
+            <Field
+              label="Mobile number (optional)"
+              value={customerPhone}
+              maxLength={40}
+              editable={!pending}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              onChange={(phone) => {
+                setPhoneChoice({ userId, phone });
                 key.current = requestKey();
               }}
             />
@@ -1046,6 +1067,17 @@ export function Cart() {
               maxLength={20}
               onChange={(value) => {
                 setNameChoice({ userId, name: cleanOrderName(value) });
+                key.current = requestKey();
+              }}
+            />
+            <Field
+              label="Mobile number (optional)"
+              value={customerPhone}
+              maxLength={40}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              onChange={(phone) => {
+                setPhoneChoice({ userId, phone });
                 key.current = requestKey();
               }}
             />

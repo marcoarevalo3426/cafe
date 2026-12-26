@@ -1,4 +1,8 @@
 import { passwordRecoveryEmail } from "./password-recovery-email";
+import {
+  queueSquareOrder,
+  requestSquareOrderState,
+} from "./square-order-outbox";
 import { defaultAppLogo } from "../src/brand-logo";
 import {
   TIER_IDS,
@@ -1297,7 +1301,7 @@ export class Domain {
         "paymentForms",
       ))
         if (form.expires < now) await this.db.delete("paymentForms", form.id);
-      for (const kind of ["logs", "jobs"])
+      for (const kind of ["logs", "jobs", "squareWebhookEvents"])
         for (const r of await this.db.list<any>(kind))
           if (r.createdAt < now - 30 * 86400000)
             await this.db.delete(kind, r.id);
@@ -1910,6 +1914,7 @@ export class Domain {
       const order: Order = {
         orderNumber,
         customerEmail: user.email,
+        customerPhone: p.customerPhone ?? user.phone,
         coffeePurchased,
         coffeeRewardsRedeemed: p.coffeeRewardUsed ?? 0,
         coffeeRewardAmount: p.coffeeRewardAmount ?? 0,
@@ -1926,6 +1931,7 @@ export class Domain {
         payment,
       };
       await this.db.put("orders", order);
+      await queueSquareOrder(this, c, order);
       if (isOrderName(p.orderName))
         await this.db.put(user.guest ? "guests" : "users", {
           ...user,
@@ -2044,6 +2050,13 @@ export class Domain {
     assert(
       isOrderName(body.orderName),
       "Enter a name using letters and spaces (maximum 20 characters).",
+    );
+    assert(
+      body.customerPhone === undefined ||
+        (typeof body.customerPhone === "string" &&
+          (!body.customerPhone.trim() ||
+            /^[+()\d .-]{6,40}$/.test(body.customerPhone.trim()))),
+      "Enter a valid mobile number or leave it empty.",
     );
     if (user.guest)
       await this.db.put("guests", { ...user, name: body.orderName });
@@ -2167,6 +2180,10 @@ export class Domain {
       store,
       {
         orderName: body.orderName,
+        customerPhone:
+          typeof body.customerPhone === "string"
+            ? body.customerPhone.trim().slice(0, 40)
+            : user.phone,
         coffeePurchased,
         coffeeRewardUsed: rewardUsed,
         coffeeRewardAmount: rewardAmount,
@@ -2198,24 +2215,66 @@ export class Domain {
       const o = await this.db.get<Order>("orders", orderId);
       assert(o, "Order not found.", 404);
       await this.ownedStore(user, o.storeId);
+      assert(o.status !== "cancelled", "This order has been cancelled.", 409);
       if (o.status === "done") return;
-      const customer = await this.db.get<User>("users", o.userId);
+      await this.squareOrderStatus(o.id, "done");
+      await requestSquareOrderState(this, o, "COMPLETED");
+    });
+  }
+  async cancelOrder(user: User, orderId: string) {
+    return this.db.atomic(async () => {
+      const order = await this.db.get<Order>("orders", orderId);
+      assert(order, "Order not found.", 404);
+      await this.ownedStore(user, order.storeId);
+      if (order.status === "cancelled") return;
+      assert(
+        order.status === "incoming",
+        "This order is already completed.",
+        409,
+      );
+      await this.squareOrderStatus(order.id, "cancelled");
+      await requestSquareOrderState(this, order, "CANCELED");
+    });
+  }
+  // Shared by authenticated owner actions and verified Square reconciliation.
+  // Provider updates never enqueue an outbound change back to Square.
+  async squareOrderStatus(
+    orderId: string,
+    status: "ready" | "done" | "cancelled",
+  ) {
+    return this.db.atomic(async () => {
+      const order = await this.db.get<Order>("orders", orderId);
+      assert(order, "Order not found.", 404);
+      if (status === "ready" && order.status !== "incoming") return;
+      const customer = await this.db.get<User>("users", order.userId);
       const notify =
         customer?.orderNotifications === true && !customer.disabled;
-      const completedAt = Date.now();
+      const cancelled = status === "cancelled";
+      const now = Date.now();
+      const notification = cancelled
+        ? "cancelledNotificationAt"
+        : "readyNotificationAt";
+      const send = notify && !order[notification];
       await this.db.put("orders", {
-        ...o,
-        status: "done",
-        completedAt,
-        ...(notify ? { readyNotificationAt: completedAt } : {}),
+        ...order,
+        ...(status === "ready"
+          ? {}
+          : { status, completedAt: order.completedAt ?? now }),
+        ...(status === "ready" ? { readyAt: order.readyAt ?? now } : {}),
+        ...(cancelled ? { cancelledAt: order.cancelledAt ?? now } : {}),
+        ...(send ? { [notification]: now } : {}),
       });
-      if (notify)
+      if (send)
         await this.queue(
           "push",
-          customer.id,
-          "Your order is ready to collect",
-          "Your order is ready to collect.",
-          { kind: "order-ready", orderId: o.id },
+          customer!.id,
+          cancelled
+            ? "Your order has been cancelled"
+            : "Your order is ready to collect",
+          cancelled
+            ? "Your order has been cancelled. Please contact the cafe about any payment."
+            : "Your order is ready to collect.",
+          { kind: cancelled ? "order-cancelled" : "order-ready", orderId },
         );
     });
   }
@@ -2223,10 +2282,19 @@ export class Domain {
     return this.db.atomic(async () => {
       const order = await this.db.get<Order>("orders", orderId);
       assert(order && order.userId === user.id, "Order not found.", 404);
-      if (!order.readyNotificationAt || order.readyNotificationReadAt) return;
+      const cancelled = order.status === "cancelled";
+      const at = cancelled
+        ? order.cancelledNotificationAt
+        : order.readyNotificationAt;
+      const read = cancelled
+        ? order.cancelledNotificationReadAt
+        : order.readyNotificationReadAt;
+      if (!at || read) return;
       await this.db.put("orders", {
         ...order,
-        readyNotificationReadAt: Date.now(),
+        ...(cancelled
+          ? { cancelledNotificationReadAt: Date.now() }
+          : { readyNotificationReadAt: Date.now() }),
       });
     });
   }

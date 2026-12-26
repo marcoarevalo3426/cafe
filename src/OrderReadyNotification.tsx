@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useApp } from "./context";
 import { api } from "./api";
-import { nextOrderReadyNotification } from "./order-notifications";
+import { nextOrderStatusNotification } from "./order-notifications";
 import { Btn, Copy, Dialog, ErrorText, Small } from "./ui";
 
 export default function OrderReadyNotification() {
@@ -9,7 +9,8 @@ export default function OrderReadyNotification() {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const order = nextOrderReadyNotification(data, dismissed);
+  const order = nextOrderStatusNotification(data, dismissed);
+  const cancelled = order?.status === "cancelled";
   const cafe = data.stores.find((store) => store.id === order?.storeId);
   async function dismiss() {
     if (!order || saving) return;
@@ -28,11 +29,13 @@ export default function OrderReadyNotification() {
   return (
     <Dialog
       visible={!!order}
-      title="Order ready"
+      title={cancelled ? "Order cancelled" : "Order ready"}
       onClose={() => void dismiss()}
     >
       <Copy style={{ fontWeight: "600", textAlign: "center" }}>
-        Your order is ready to collect.
+        {cancelled
+          ? "Your order has been cancelled. Please contact the cafe about any payment."
+          : "Your order is ready to collect."}
       </Copy>
       {order && (
         <Small style={{ textAlign: "center" }}>

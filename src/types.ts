@@ -82,6 +82,7 @@ export interface OrderLine extends CartLine {
 export interface Order {
   orderNumber?: string;
   customerEmail?: string;
+  customerPhone?: string;
   coffeePurchased?: number;
   coffeeRewardsRedeemed?: number;
   coffeeRewardAmount?: number;
@@ -93,11 +94,15 @@ export interface Order {
   lines: OrderLine[];
   total: number;
   voucherAmount: number;
-  status: "incoming" | "done";
+  status: "incoming" | "done" | "cancelled";
   createdAt: number;
   completedAt?: number;
+  readyAt?: number;
   readyNotificationAt?: number;
   readyNotificationReadAt?: number;
+  cancelledAt?: number;
+  cancelledNotificationAt?: number;
+  cancelledNotificationReadAt?: number;
   payment: string;
 }
 export interface Voucher {

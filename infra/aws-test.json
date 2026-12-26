@@ -125,7 +125,8 @@
             "API rules precede SPA fallback; no secrets in frontend settings",
             "Square SDK script/frame origins are allowed only on /api/payments/form/**; credentials must stay server-side and payment forms must not be cached",
             "Guest payment forms may be embedded only by the same origin; all other pages deny framing",
-            "Apple Pay association URL must rewrite to the .txt asset with HTTP 200 before SPA fallback; extensionless Amplify assets otherwise redirect to a trailing slash"
+            "Apple Pay association URL must rewrite to the .txt asset with HTTP 200 before SPA fallback; extensionless Amplify assets otherwise redirect to a trailing slash",
+            "The /hooks rule must precede SPA fallback and forward Square POST bodies and signatures unchanged to the shared API"
           ]
         }
       },
@@ -133,6 +134,24 @@
         "Name": "my-cafe",
         "Platform": "WEB",
         "CustomRules": [
+          {
+            "Source": "/hooks",
+            "Target": {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "HttpApi",
+                      "ApiEndpoint"
+                    ]
+                  },
+                  "/hooks"
+                ]
+              ]
+            },
+            "Status": "200"
+          },
           {
             "Source": "/.well-known/apple-developer-merchantid-domain-association",
             "Target": "/apple-pay-domain-association.txt",

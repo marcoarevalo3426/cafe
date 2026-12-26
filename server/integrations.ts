@@ -4,6 +4,7 @@ import { AppError, assert } from "./domain";
 import type { User } from "../src/types";
 import { sendEmail } from "./email";
 import { SquarePayments } from "./square";
+import { SquareOrders } from "./square-orders";
 export const stripe = process.env.STRIPE_SECRET_KEY
   ? new Stripe(process.env.STRIPE_SECRET_KEY)
   : null;
@@ -111,6 +112,7 @@ export async function processJobs(domain: Domain) {
   if (working) return;
   working = true;
   try {
+    await new SquareOrders(domain, new SquarePayments(domain)).process();
     for (const job of (await domain.db.list<Job>("jobs"))
       .filter(
         (j) =>

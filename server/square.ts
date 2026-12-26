@@ -1,4 +1,5 @@
 import { APP_NAME } from "../src/brand";
+import { SquareOrders } from "./square-orders";
 import {
   createCipheriv,
   createDecipheriv,
@@ -293,6 +294,20 @@ export class SquarePayments {
     );
     assert(config, "Configure the cafe's Square integration first.", 503);
     return config;
+  }
+  async ordersConnection(storeId: string) {
+    const config = await this.domain.db.get<Integration>(
+      "paymentIntegrations",
+      storeId,
+    );
+    if (!config) return;
+    return {
+      environment: config.environment,
+      locationId: config.locationId,
+      currency: config.currency,
+      call: (path: string, method = "GET", body?: unknown) =>
+        this.call(config, path, method, body),
+    };
   }
   async start(checkout: Checkout, returnUrl: string) {
     let c = await this.domain.db.atomic(async () => {
@@ -892,6 +907,10 @@ export class SquarePayments {
       ));
     else {
       try {
+        const orderId = await new SquareOrders(
+          this.domain,
+          this,
+        ).ensureCheckout(c);
         ({ payment } = await this.call(config, "/payments", "POST", {
           idempotency_key: c.id,
           source_id: this.token({ ...config, encryptedToken: attempt.source }),
@@ -909,6 +928,7 @@ export class SquarePayments {
           },
           location_id: config.locationId,
           reference_id: c.id,
+          ...(orderId ? { order_id: orderId } : {}),
           autocomplete: false,
           ...(attempt.customerId ? { customer_id: attempt.customerId } : {}),
         }));
@@ -956,7 +976,11 @@ export class SquarePayments {
     }
     c = (await this.domain.db.get<Checkout>("checkouts", c.id))!;
     if (c.status !== "pending") return c;
+    const orderSync = await this.domain.db.get<
+      import("./square-order-outbox").SquareOrderJob
+    >("squareOrders", c.id);
     const valid =
+      (!orderSync?.squareId || payment.order_id === orderSync.squareId) &&
       payment.reference_id === c.id &&
       payment.location_id === config.locationId &&
       payment.amount_money?.amount === c.amount &&

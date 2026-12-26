@@ -502,6 +502,12 @@ export default function App() {
               await refresh();
             })
           }
+          cancel={(id) =>
+            void run(async () => {
+              await api("/orders/cancel", { id });
+              await refresh();
+            })
+          }
         />
       );
       break;
@@ -888,6 +894,7 @@ function Orders({
   data,
   owner,
   complete,
+  cancel,
   reorder,
   reviewVoucherPurchase,
 }: {
@@ -895,10 +902,12 @@ function Orders({
   data: Bootstrap;
   owner: boolean;
   complete: (id: string) => void;
+  cancel: (id: string) => void;
   reorder: (order: Order) => void;
   reviewVoucherPurchase: (purchase: PendingVoucherPurchase) => void;
 }) {
   const [now, setNow] = useState(Date.now);
+  const [cancelChoice, setCancelChoice] = useState<Order | null>(null);
   useEffect(() => {
     if (!owner || history) return;
     setNow(Date.now());
@@ -908,7 +917,7 @@ function Orders({
   const orders = data.orders.filter((o) =>
     owner
       ? history
-        ? o.status === "done" &&
+        ? o.status !== "incoming" &&
           new Date(o.completedAt ?? o.createdAt).toDateString() ===
             new Date().toDateString()
         : o.status === "incoming"
@@ -938,6 +947,31 @@ function Orders({
   );
   return (
     <Section style={{ gap: 30 }}>
+      <Dialog
+        visible={!!cancelChoice}
+        title="Cancel order?"
+        onClose={() => setCancelChoice(null)}
+      >
+        <Copy>
+          Cancel the order for {cancelChoice?.customer}? Customers with order
+          notifications enabled will be notified.
+        </Copy>
+        <Small>
+          Cancelling changes the order status. It does not refund a payment or
+          return voucher credit. Arrange any refund with the customer.
+        </Small>
+        <Btn
+          onPress={() => {
+            if (cancelChoice) cancel(cancelChoice.id);
+            setCancelChoice(null);
+          }}
+        >
+          Cancel order
+        </Btn>
+        <Btn outline onPress={() => setCancelChoice(null)}>
+          Keep order
+        </Btn>
+      </Dialog>
       {!rows.length && (
         <Empty>
           {history ? "No orders in your history yet." : "No orders yet"}
@@ -1077,6 +1111,31 @@ function Orders({
                 </Copy>
               )}
             </Pressable>
+            {owner && !history && (
+              <Row>
+                <Btn style={{ flex: 1 }} onPress={() => complete(o.id)}>
+                  Complete order
+                </Btn>
+                <Btn
+                  outline
+                  style={{ flex: 1 }}
+                  onPress={() => setCancelChoice(o)}
+                >
+                  Cancel order
+                </Btn>
+              </Row>
+            )}
+            {(!owner || history) && (
+              <Small style={{ textAlign: "center" }}>
+                {o.status === "cancelled"
+                  ? "Cancelled"
+                  : o.status === "done"
+                    ? "Completed"
+                    : o.readyNotificationAt
+                      ? "Ready to collect"
+                      : "Preparing your order"}
+              </Small>
+            )}
             {!owner && history && (
               <Btn onPress={() => reorder(o)}>Order again</Btn>
             )}
