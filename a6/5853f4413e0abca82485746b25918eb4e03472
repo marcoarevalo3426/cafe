@@ -1,0 +1,23 @@
+test/square-page.test.ts
+  s_28d8a426d303da::t_ef3b1e582a3af4 145-146,152-164,166,168-172
+  s_28d8a426d303da::t_4ab67ba2937fd4 19-20,29,107,142-144,147-151,165,167,173
+  s_28d8a426d303da::t_c60349aa14bb7f 174-175
+server/square-page.ts
+  s_28d8a426d303da::t_4ab67ba2937fd4 115-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a65853f4413e0abca82485746b25918eb4e03472",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
