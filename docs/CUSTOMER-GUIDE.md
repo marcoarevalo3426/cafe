@@ -37,13 +37,13 @@ or order history are not an authority for a new order.
 
 ## Pay for food or drinks
 
-| Method                 | How to use it                                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Use FREE coffee reward | Appears when eligible progress and an eligible coffee make a reward available; select it to apply one reward   |
-| Voucher                | Enter a code and Verify, or use eligible associated wallet credit; select Voucher to apply it                  |
-| Card payment           | Opens the secure payment modal; signed-in Customers need an eligible saved card; guests enter one-time details |
-| Apple Pay              | Available only with enabled cafe payments and supported provider/device/browser configuration                  |
-| Google Pay             | Available only with enabled cafe payments and supported provider/device/browser configuration                  |
+| Method                 | How to use it                                                                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Use FREE coffee reward | Appears when eligible progress and an eligible coffee make a reward available; select it to apply one reward                                                                            |
+| Voucher                | Enter a code and Verify, or use eligible associated wallet credit; select Voucher to apply it                                                                                           |
+| Card payment           | Selectable with an eligible saved card for signed-in Customers; opens the secure payment modal. Cafe online payments must be active to continue checkout; guests enter one-time details |
+| Apple Pay              | Available only with enabled cafe payments and supported provider/device/browser configuration                                                                                           |
+| Google Pay             | Available only with enabled cafe payments and supported provider/device/browser configuration                                                                                           |
 
 If voucher or reward credit does not cover the order, the cart shows the remaining
 card balance. A voucher must belong to the selected cafe, have a positive balance,

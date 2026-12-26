@@ -1,4 +1,13 @@
-import type { Voucher, VerifiedVoucher } from "./types";
+import type { Voucher, VerifiedVoucher, User } from "./types";
+import { cardPaymentsAllowed } from "./payment-policy";
+
+export function cartCardOptionAvailable(
+  user: Pick<User, "role" | "cardPaymentsDisabled"> | null | undefined,
+  hasSavedCard: boolean,
+  onlinePayments: boolean,
+) {
+  return cardPaymentsAllowed(user) && (user ? hasSavedCard : onlinePayments);
+}
 
 export type CartPaymentMethod =
   "coffee-reward" | "voucher" | "card" | "apple-pay" | "google-pay";

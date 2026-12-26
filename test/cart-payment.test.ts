@@ -1,7 +1,67 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cartPaymentMethod, cartVoucherBalance } from "../src/cart-payment";
+import {
+  cartPaymentMethod,
+  cartVoucherBalance,
+  cartCardOptionAvailable,
+} from "../src/cart-payment";
+import { cardsForCafe } from "../src/online-payments";
+import type { Store, SavedCard } from "../src/types";
 import type { Voucher, VerifiedVoucher } from "../src/types";
+
+test("a valid saved card enables the cart Card option even while cafe checkout is inactive, without selecting it by default", () => {
+  const customer = { role: "customer" as const };
+  const store = {
+    id: "cafe",
+    paymentProvider: "square",
+    paymentEnvironment: "production",
+    onlinePaymentsEnabled: false,
+  } as Store;
+  const card: SavedCard = {
+    id: "saved",
+    provider: "square",
+    storeId: store.id,
+    usable: true,
+    brand: "visa",
+    last4: "1111",
+    exp_month: 12,
+    exp_year: new Date().getFullYear() + 2,
+  };
+  assert.equal(
+    cartCardOptionAvailable(
+      customer,
+      cardsForCafe([card], store).length > 0,
+      false,
+    ),
+    true,
+  );
+  assert.equal(cartCardOptionAvailable(customer, true, true), true);
+  assert.equal(cartPaymentMethod(0, store.id), null);
+  for (const invalid of [
+    { ...card, usable: false },
+    { ...card, storeId: "other-cafe" },
+    { ...card, exp_year: new Date().getFullYear() - 1 },
+  ])
+    assert.equal(
+      cartCardOptionAvailable(
+        customer,
+        cardsForCafe([invalid], store).length > 0,
+        true,
+      ),
+      false,
+    );
+  assert.equal(cartCardOptionAvailable(customer, false, true), false);
+  assert.equal(
+    cartCardOptionAvailable(
+      { ...customer, cardPaymentsDisabled: true },
+      true,
+      true,
+    ),
+    false,
+  );
+  assert.equal(cartCardOptionAvailable(null, false, true), true);
+  assert.equal(cartCardOptionAvailable(null, true, false), false);
+});
 
 test("guests can apply verified bearer credit without gaining access to an email wallet", () => {
   const voucher: VerifiedVoucher = {

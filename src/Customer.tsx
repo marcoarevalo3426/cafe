@@ -39,6 +39,7 @@ import { onlinePaymentsAvailable, cardsForCafe } from "./online-payments";
 import {
   cartVoucherBalance,
   cartPaymentMethod,
+  cartCardOptionAvailable,
   type CartPaymentChoice,
   type CartPaymentMethod,
 } from "./cart-payment";
@@ -443,6 +444,11 @@ export function Cart() {
     verifiedVoucher,
   );
   const allowCard = cardPaymentsAllowed(data.user);
+  const cardOptionAvailable = cartCardOptionAvailable(
+    data.user,
+    !!savedCard,
+    onlinePayments,
+  );
   const preferredPayment = cartPaymentMethod(
     balance,
     storeId,
@@ -452,9 +458,8 @@ export function Cart() {
   const selectedPayment =
     preferredPayment !== "voucher" &&
     preferredPayment !== "coffee-reward" &&
-    (!onlinePayments ||
+    ((preferredPayment === "card" ? !cardOptionAvailable : !onlinePayments) ||
       !allowCard ||
-      (preferredPayment === "card" && !guest && !savedCard) ||
       ((preferredPayment === "apple-pay" ||
         preferredPayment === "google-pay") &&
         store?.paymentProvider !== "square"))
@@ -479,8 +484,9 @@ export function Cart() {
       (method === "voucher" && balance <= 0) ||
       (method !== "voucher" &&
         method !== "coffee-reward" &&
+        method !== "card" &&
         (!allowCard || !onlinePayments)) ||
-      (method === "card" && !guest && !savedCard)
+      (method === "card" && !cardOptionAvailable)
     )
       return;
     setPaymentChoice({ storeId, method });
@@ -503,6 +509,10 @@ export function Cart() {
       if (!method) throw new Error("Choose a payment method.");
       if (!allowCard && amountDue > 0)
         throw new Error(cardPaymentsDisabledMessage);
+      if (amountDue > 0 && !onlinePayments)
+        throw new Error(
+          "This cafe has not enabled online payments yet. Use vouchers that cover the full order or try again once payments are enabled.",
+        );
       if (
         !guest &&
         amountDue > 0 &&
@@ -839,12 +849,7 @@ export function Cart() {
             </Choice>
             <Choice
               selected={selectedPayment === "card"}
-              disabled={
-                !!pending ||
-                !allowCard ||
-                !onlinePayments ||
-                (!guest && !savedCard)
-              }
+              disabled={!!pending || !cardOptionAvailable}
               onPress={() => selectPayment("card")}
             >
               Card payment
@@ -881,8 +886,8 @@ export function Cart() {
           )}
           {!onlinePayments && (
             <Small>
-              Online payments are inactive for this cafe. Card, Apple Pay and
-              Google Pay are unavailable.
+              This cafe has not enabled online payments. Card checkout, Apple
+              Pay and Google Pay will be available once payments are activated.
             </Small>
           )}
           {!guest && !savedCard && (
@@ -1116,6 +1121,12 @@ export function Cart() {
                 ? "Your card is used for this order and won't be saved to an account."
                 : "Your saved card is processed securely by the cafe's payment provider."}
             </Small>
+            {!onlinePayments && (
+              <Small>
+                This cafe has not enabled online payments yet. You can continue
+                to secure payment once they are activated.
+              </Small>
+            )}
             <Btn
               disabled={
                 !isOrderName(orderName) ||
