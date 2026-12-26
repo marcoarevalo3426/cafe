@@ -23,7 +23,7 @@ Management sections are individual main-menu links before Vouchers:
 | Announcements   | Queue push announcements for opted-in users                                            |
 | App builds      | Export previously generated branded app configurations                                 |
 | Error logs      | Category-filtered logs, CSV export and Delete all                                      |
-| Reports         | Payments and Account and Admin activity reports                                        |
+| Reports         | Payments and Customer/Owner Account activity reports                                   |
 | AWS             | Metrics, service health, anomaly settings and the configured budget                    |
 
 Vouchers, Generate vouchers, Payment method, Profile and Settings are also
@@ -42,6 +42,30 @@ configuration duplication, online-payment activation and payment integration.
   before enabling online payments; the selected location must match the cafe currency.
 - Deletion requires confirmation and may be blocked by unresolved checkouts. Treat
   it as a business-data operation, not a way to hide a row temporarily.
+
+## Settings: Testing and Production payments
+
+In **Settings → Square payment settings**, select a cafe. Each cafe has separate
+Square Sandbox and Production credentials. No cafe is selected automatically.
+
+- **Configure Square Sandbox** and **Configure Square Production** open separate
+  forms for the Application ID, Location ID and access token. Save verifies the
+  location with Square and checks the cafe's currency and card capability.
+- Saved tokens remain encrypted on the server and are never returned to the
+  browser. Leave the token blank to keep the token for that same cafe/environment.
+- Toggle between **Testing** and **Production**, then choose **Save payment
+  environment**. Testing uses Sandbox; Production accepts real payments. The
+  selected configuration must already be verified. Other cafes are unaffected.
+- Saving an inactive configuration does not activate it. Editing the active
+  configuration applies after verification. The other environment is preserved.
+- Cafe online-payment activation remains a separate control. Selecting an
+  environment does not enable online payments for a disabled cafe.
+- Resolve pending Square checkouts and complete provider synchronization before
+  changing the active configuration. Saved cards remain tied to their original
+  cafe/environment. Open forms from another configuration must be reopened.
+
+Existing single-environment integrations remain available and are preserved when
+the second environment is saved.
 
 ## Accounts
 
@@ -175,35 +199,55 @@ is the date-range reporting path, not merely a copy of the visible 20 rows.
 
 ## Reports
 
-The two operations reports default to **all cafes**. They support cafe/date filters,
-CSV export, pagination at 50 rows and report-log removal. Their inclusive date
-filters use **UTC**, with a maximum 12-month range.
+The operations reports support cafe/date filters and CSV export. Their inclusive
+date filters use **UTC**, with a maximum 12-month range.
 
 ### Payments
 
-Track successful, failed, pending, cancelled and refunded observations. Reports
-also flag duplicate successful charges, amount/currency mismatches, stale pending
-payments, failed refunds and completed payments without the expected app purchase.
-Voucher purchases are matched as voucher purchases, not incorrectly required to
-have a food/drink order.
+Select a cafe to generate its line graph; no cafe or payment data is selected by
+default. Dates default to the last 7 days, including today. Click the Successful,
+Failed, Pending, Cancelled and Refunded buttons to include multiple statuses.
+All five start selected. The graph shows the cafe name and a separate daily count
+line for each selected status, including days with no payments. Tap a day or use
+the arrows to inspect each status count. Counts use current recorded statuses,
+including refund records, rather than monetary amounts or status-change history.
+The graph includes every matching record, beyond the previous 50-row page limit.
+CSV export uses the same cafe/date/status filters. Reset clears the cafe and
+restores the 7-day range and all statuses.
 
 Provider synchronization reads Square payments/refunds and configured legacy
 Stripe sources. The usual overlap window is 30 days; Admin may request a wider
 range up to 12 months. Incomplete sources and retry/progress state are shown.
 Unrelated Square POS sales are excluded from app-payment attribution.
 
-Monitoring does not itself charge a card or issue a refund. Removing an operations
-report entry hides it with a deletion marker; it does not erase the original
-financial record or stop the underlying anomaly check.
+Monitoring continues to flag duplicate successful charges, amount/currency
+mismatches, stale pending payments, failed refunds and completed payments without
+the expected app purchase. Voucher purchases are matched as voucher purchases.
+Monitoring does not itself charge a card or issue a refund; the graph does not
+delete or alter financial records.
 
-### Account and Admin activity
+### Account activity
 
-Records include the actor, role/email at the time, action, target, cafe when relevant,
-and timestamp. Instrumented actions include failed sign-ins, email changes,
-voucher assignments/shares/claims, payment settings, report/configuration exports,
-report-log removals, monitoring changes and budget edits. An attempted sign-in
-email is not treated as a verified actor. Historical activity without evidence
-is not fabricated.
+The table defaults to all cafes/dates, paginates at 50 rows, and supports report-log
+removal. The table and CSV export include only activity recorded with a Customer or Owner
+actor role. Filtering happens before cafe/date filtering and pagination. An Admin
+editing a Customer account is still an Admin action and is excluded. System,
+unassigned and unverified sign-in actors are also excluded from this report.
+
+Rows retain the actor, recorded role/email, action, target, cafe when relevant and
+timestamp. Customer/Owner actions such as email changes, voucher sharing/claiming,
+Owner payment settings and report exports remain visible. Admin actions and
+unverified failed sign-ins remain in the internal audit stream for anomaly
+detection and alerts. Historical activity without evidence is not fabricated.
+
+**Delete all Account activity logs** opens a confirmation modal. Confirming
+permanently deletes every Customer/Owner activity log from the database, including
+previously hidden entries, for all cafes and dates regardless of the current
+filters or page. This cannot be undone. Orders, vouchers, accounts and payment
+records are kept, as are internal Admin/system/unverified/unassigned audit records
+and existing monitoring alert markers. An Admin audit entry records the deletion
+count and time. The report clears its filters and returns to page 1 afterwards.
+Deleting an individual row with its X still only hides that entry from the report.
 
 ## AWS monitoring and anomaly alerts
 

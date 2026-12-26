@@ -76,7 +76,10 @@ export class SquareOrders {
   }
 
   private async connection(job: SquareOrderJob) {
-    const connection = await this.square.ordersConnection(job.storeId);
+    const connection = await this.square.ordersConnection(
+      job.storeId,
+      job.environment,
+    );
     assert(
       connection &&
         connection.locationId === SQUARE_ORDER_LOCATION &&

@@ -249,6 +249,49 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   };
 }
 
+test("Admin switching Square environments keeps saved cards isolated and restores their usability when switched back", async (t) => {
+  const { square, store, admin, customer, connect, saveCard } = await setup(t);
+  await connect();
+  const card = await saveCard();
+  assert.equal(
+    (await square.cards(customer.user)).find((row) => row.id === card.id)!
+      .usable,
+    true,
+  );
+  await square.configure(
+    admin.user,
+    store.id,
+    {
+      environment: "production",
+      locationId: "LOC",
+      applicationId: "production-application",
+      accessToken: "production-fixture-token",
+    },
+    false,
+  );
+  assert.equal(
+    (await square.cards(customer.user)).find((row) => row.id === card.id)!
+      .usable,
+    true,
+  );
+  await square.activateEnvironment(admin.user, store.id, {
+    environment: "production",
+  });
+  assert.equal(
+    (await square.cards(customer.user)).find((row) => row.id === card.id)!
+      .usable,
+    false,
+  );
+  await square.activateEnvironment(admin.user, store.id, {
+    environment: "sandbox",
+  });
+  assert.equal(
+    (await square.cards(customer.user)).find((row) => row.id === card.id)!
+      .usable,
+    true,
+  );
+});
+
 test("customers save only safe example card details in local testing mode, with consent and expiry validation", async (t) => {
   const { db, post, get, other, customer, d, square } = await setup(t);
   const body = {

@@ -5,6 +5,7 @@ import { useApp } from "./context";
 import { exportCSV } from "./platform";
 import { money } from "./types";
 import ReportDateField from "./ReportDateField";
+import AdminPayments from "./AdminPayments";
 import {
   Box,
   Row,
@@ -50,8 +51,8 @@ function Cell({
 export function ManagementReports() {
   return (
     <Box style={{ gap: 36 }}>
-      <ReportTable kind="payments" title="Payments" />
-      <ReportTable kind="activity" title="Account and Admin activity" />
+      <AdminPayments />
+      <ReportTable kind="activity" title="Account activity" />
     </Box>
   );
 }
@@ -69,9 +70,12 @@ function ReportTable({ kind, title }: { kind: ReportKind; title: string }) {
     [page, setPage] = useState(1),
     [revision, setRevision] = useState(0),
     [remove, setRemove] = useState<string[]>([]),
+    [confirmDeleteAll, setConfirmDeleteAll] = useState(false),
+    [deletingAll, setDeletingAll] = useState(false),
     [sync, setSync] = useState<any>(null),
     [syncing, setSyncing] = useState(false);
   const generation = useRef(0);
+  const deleteAllInFlight = useRef(false);
   const filters = {
     storeId: storeId || undefined,
     startDate: startDate || undefined,
@@ -228,10 +232,20 @@ function ReportTable({ kind, title }: { kind: ReportKind; title: string }) {
         <Btn
           small
           outline
-          disabled={!report?.rows.length || loading}
-          onPress={() => setRemove(report!.rows.map((row) => row.id))}
+          disabled={
+            loading ||
+            deletingAll ||
+            (kind === "payments" && !report?.rows.length)
+          }
+          onPress={() =>
+            kind === "activity"
+              ? setConfirmDeleteAll(true)
+              : setRemove(report!.rows.map((row) => row.id))
+          }
         >
-          Delete logs on this page
+          {kind === "activity"
+            ? "Delete all Account activity logs"
+            : "Delete logs on this page"}
         </Btn>
         {kind === "payments" && (
           <Btn small disabled={syncing} onPress={() => void synchronize()}>
@@ -403,6 +417,57 @@ function ReportTable({ kind, title }: { kind: ReportKind; title: string }) {
           </>
         )
       )}
+      <Dialog
+        visible={confirmDeleteAll}
+        title="Delete all Account activity logs?"
+        onClose={() => {
+          if (!deleteAllInFlight.current) setConfirmDeleteAll(false);
+        }}
+      >
+        <Copy>
+          Permanently delete all Customer and Owner activity logs from the
+          database across every cafe and date, including previously hidden logs?
+          This ignores the current filters and cannot be undone. Orders,
+          vouchers, accounts and payment records will be kept.
+        </Copy>
+        <Row>
+          <Btn
+            outline
+            disabled={deletingAll}
+            onPress={() => setConfirmDeleteAll(false)}
+          >
+            Cancel
+          </Btn>
+          <Btn
+            disabled={deletingAll}
+            onPress={() => {
+              if (deleteAllInFlight.current) return;
+              deleteAllInFlight.current = true;
+              setDeletingAll(true);
+              void run(async () => {
+                const result = await api<{ deleted: number }>(
+                  "/admin/operations/activity/delete-all",
+                  { confirm: true },
+                );
+                setConfirmDeleteAll(false);
+                setStoreId("");
+                setStartDate("");
+                setEndDate("");
+                setState("");
+                setPage(1);
+                setReport(null);
+                setRevision((v) => v + 1);
+                notice(`${result.deleted} Account activity logs deleted.`);
+              }).finally(() => {
+                deleteAllInFlight.current = false;
+                setDeletingAll(false);
+              });
+            }}
+          >
+            {deletingAll ? "Deleting…" : "Delete all logs"}
+          </Btn>
+        </Row>
+      </Dialog>
       <Dialog
         visible={remove.length > 0}
         title="Delete report logs?"

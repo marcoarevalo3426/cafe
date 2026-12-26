@@ -2448,6 +2448,7 @@ export class Domain {
         "savedCards",
         "paymentForms",
         "paymentAttempts",
+        "squareConfigurations",
         "coffeeLoyalty",
         "customerActivity",
       ])

@@ -21,6 +21,8 @@ for (const filename of [
   "Admin.tsx",
   "AdminReports.tsx",
   "AdminMonitoring.tsx",
+  "AdminPayments.tsx",
+  "AdminSquareSettings.tsx",
   "AdminApp.tsx",
   "index.admin.web.tsx",
 ])

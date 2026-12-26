@@ -187,9 +187,6 @@ export default function Admin({ section }: { section: AdminManagementPage }) {
               ))}
             </Box>
           </ScrollView>
-          <Btn onPress={() => nav("Generate vouchers")}>
-            Generate vouchers for a cafe
-          </Btn>
         </>
       ) : section === "Accounts" ? (
         <>

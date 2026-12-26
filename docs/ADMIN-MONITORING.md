@@ -6,13 +6,44 @@ or building the code. The existing named AWS budget is not recreated.
 
 ## Reports
 
-Management → Reports has separate Payments and Account and Admin activity tables.
-Both default to all cafes and all dates, paginate at 50 rows, support a cafe filter
-and inclusive UTC date range (up to 12 months), and export CSV safely. Deleted
-report entries are hidden using deletion markers; the underlying financial records
-and security observations are retained. Deleting a report entry cannot refund a
-charge, erase an order/voucher, or disable anomaly detection. The deletion itself
-has an actor and timestamp in activity history.
+Management → Reports has a Payments line graph and an Account activity table.
+Both support cafe/date filters and CSV export. Date ranges are inclusive and use
+UTC, with a maximum of 12 months.
+
+Payments requires an explicit cafe selection before it requests or generates a
+graph. The default range is the last 7 UTC calendar days, including today. All
+five status buttons (Successful, Failed, Pending, Cancelled and Refunded) start
+selected and can be toggled independently. Clearing every status prompts for at
+least one selection. Reset restores the 7-day range and clears the cafe selection.
+The graph is labelled with the cafe name, with one daily count series per selected
+status and zero-filled days. It aggregates all matching records, regardless of the
+old report page size. Tap a day or use the arrows to inspect its counts. Counts
+reflect current recorded statuses, including refund records, rather than monetary
+totals or historical status transitions. CSV exports use the same cafe, dates and
+multiple-status selection. Provider synchronization remains available.
+
+Account activity defaults to all cafes and all dates and paginates at 50 rows.
+Per-row removal hides report entries using deletion markers; the underlying
+observations are retained. This cannot refund a charge, erase an order/voucher,
+or disable anomaly detection. The deletion itself has an actor and timestamp in
+activity history.
+
+Account activity is scoped to Customer and Owner actors using the role recorded
+on each event. This applies before pagination and to CSV exports and selectable
+report-log removals. Admin, system, unassigned and unverified actors are excluded;
+an Admin action targeting a Customer account is still excluded. These excluded
+events remain in the internal audit collection for monitoring.
+
+"Delete all Account activity logs" opens a confirmation modal. After confirmation,
+the Admin-only action permanently deletes all Customer/Owner activity records
+from the database, including previously hidden entries, across every cafe and
+date. It ignores the current filters and page. Corresponding report-deletion
+markers are also removed, and the report resets to page 1 with cleared filters.
+Orders, vouchers, accounts, payment records, monitoring settings and existing alert
+markers are preserved. Admin/system/unverified/unassigned audit records are
+preserved, and an Admin audit entry records the deletion count and time. Deleted
+Customer/Owner history cannot be recovered or used in subsequent history checks;
+new activity continues to be recorded and monitored.
 
 Payment status separates successful, failed, pending, cancelled and refunded
 observations. A cancelled checkout is not labelled a failed charge. Historical

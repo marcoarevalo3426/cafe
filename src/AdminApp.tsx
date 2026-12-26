@@ -20,6 +20,7 @@ import { Vouchers, GenerateVouchers, VoucherConfirmation } from "./Vouchers";
 import AppLogo from "./AppLogo";
 import { APP_LOGO } from "./brand-logo";
 import { APP_NAME, ADMIN_APP_NAME } from "./brand";
+import AdminSquareSettings from "./AdminSquareSettings";
 import { Btn, Copy, Dialog, Heading, Row } from "./ui";
 
 const empty: Bootstrap = {
@@ -184,7 +185,13 @@ export default function AdminApp() {
     />
   );
   if (page === "Profile") content = <Profile />;
-  else if (page === "Settings") content = <Settings />;
+  else if (page === "Settings")
+    content = (
+      <>
+        <AdminSquareSettings />
+        <Settings />
+      </>
+    );
   else if (page === "Payment method") content = <PaymentMethods />;
   else if (page === "Vouchers") content = <Vouchers />;
   else if (page === "Generate vouchers") content = <GenerateVouchers />;

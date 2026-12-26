@@ -12,6 +12,7 @@ import type {
   Store,
   User,
   SquareIntegrationStatus,
+  SquareConfigurations,
   SavedCard,
 } from "../src/types";
 
@@ -21,6 +22,7 @@ type Integration = SquareIntegrationStatus & {
   currency: string;
   country?: string;
 };
+type Configuration = { id: string; storeId: string; integration: Integration };
 export interface SquareCheckout {
   integrationId: string;
   returnUrl: string;
@@ -162,18 +164,126 @@ export class SquarePayments {
       "paymentIntegrations",
       storeId,
     );
+    return this.integrationStatus(storeId, config);
+  }
+  private async integrationStatus(
+    storeId: string,
+    config?: Integration,
+  ): Promise<SquareIntegrationStatus> {
     if (!config) return { ...empty };
     let configured = true;
     try {
       this.token(config);
       const store = await this.domain.db.get<Store>("stores", storeId);
       configured =
-        !!store && store.currency === config.currency && !!config.applicationId;
+        !!store &&
+        config.id === storeId &&
+        store.currency === config.currency &&
+        !!config.applicationId;
     } catch {
       configured = false;
     }
     const { environment, locationId, applicationId, locationName } = config;
     return { environment, locationId, applicationId, locationName, configured };
+  }
+  private async savedConfiguration(
+    storeId: string,
+    environment: "sandbox" | "production",
+  ) {
+    const active = await this.domain.db.get<Integration>(
+      "paymentIntegrations",
+      storeId,
+    );
+    if (active?.id === storeId && active.environment === environment)
+      return active;
+    const saved = (
+      await this.domain.db.get<Configuration>(
+        "squareConfigurations",
+        `${storeId}:${environment}`,
+      )
+    )?.integration;
+    return saved?.id === storeId && saved.environment === environment
+      ? saved
+      : undefined;
+  }
+  private remember(config: Integration) {
+    return this.domain.db.put<Configuration>("squareConfigurations", {
+      id: `${config.id}:${config.environment}`,
+      storeId: config.id,
+      integration: config,
+    });
+  }
+  async configurations(
+    user: User,
+    storeId: string,
+  ): Promise<SquareConfigurations> {
+    this.domain.require(user, ["admin"]);
+    assert(await this.domain.db.get("stores", storeId), "Cafe not found.", 404);
+    const active = await this.domain.db.get<Integration>(
+      "paymentIntegrations",
+      storeId,
+    );
+    const status = async (environment: "sandbox" | "production") => {
+      const config = await this.savedConfiguration(storeId, environment);
+      return config
+        ? this.integrationStatus(storeId, config)
+        : { ...empty, environment };
+    };
+    return {
+      activeEnvironment: active?.environment ?? null,
+      sandbox: await status("sandbox"),
+      production: await status("production"),
+    };
+  }
+  private async assertNoPendingPayments(storeId: string) {
+    assert(
+      !(await this.domain.db.list<Checkout>("checkouts")).some(
+        (c) => c.storeId === storeId && c.status === "pending" && c.square,
+      ),
+      "Resolve pending Square checkouts before changing the integration.",
+      409,
+    );
+    const sync = await this.domain.db.get<{
+      tasks?: { provider: string; storeId?: string }[];
+    }>("monitoring", "provider-sync");
+    assert(
+      !sync?.tasks?.some(
+        (task) => task.provider === "square" && task.storeId === storeId,
+      ),
+      "Finish the cafe's Square provider sync before changing the integration.",
+      409,
+    );
+  }
+  async activateEnvironment(user: User, storeId: string, body: any) {
+    this.domain.require(user, ["admin"]);
+    assert(
+      ["sandbox", "production"].includes(body?.environment),
+      "Choose a Square environment.",
+    );
+    await this.domain.db.atomic(async () => {
+      await this.domain.ownedStore(user, storeId);
+      const config = await this.savedConfiguration(storeId, body.environment);
+      assert(
+        config && (await this.integrationStatus(storeId, config)).configured,
+        "Verify and save the selected Square configuration before activating it.",
+        409,
+      );
+      const current = await this.domain.db.get<Integration>(
+        "paymentIntegrations",
+        storeId,
+      );
+      if (current && this.sameIntegration(current, config)) return;
+      await this.assertNoPendingPayments(storeId);
+      if (current) await this.remember(current);
+      await this.domain.db.put("paymentIntegrations", config);
+      const store = await this.domain.ownedStore(user, storeId);
+      await this.domain.db.put("stores", {
+        ...store,
+        paymentProvider: "square",
+        onlinePaymentsEnabled: store.onlinePaymentsEnabled ?? false,
+      });
+    });
+    return this.configurations(user, storeId);
   }
   async monitoringPage(
     storeId: string,
@@ -206,7 +316,8 @@ export class SquarePayments {
     );
     return { applicationId: config.applicationId, payment: result.payment };
   }
-  async configure(user: User, storeId: string, body: any) {
+  async configure(user: User, storeId: string, body: any, activate = true) {
+    if (!activate) this.domain.require(user, ["admin"]);
     const store = await this.domain.ownedStore(user, storeId);
     assert(
       ["sandbox", "production"].includes(body.environment),
@@ -223,10 +334,7 @@ export class SquarePayments {
         body.applicationId.length <= 150,
       "Enter a valid Square application ID.",
     );
-    const old = await this.domain.db.get<Integration>(
-      "paymentIntegrations",
-      storeId,
-    );
+    const old = await this.savedConfiguration(storeId, body.environment);
     assert(
       typeof body.accessToken === "string" && body.accessToken.length <= 4096,
       "Enter a Square access token.",
@@ -271,21 +379,38 @@ export class SquarePayments {
         "The cafe changed. Reload its settings.",
         409,
       );
-      assert(
-        !(await this.domain.db.list<Checkout>("checkouts")).some(
-          (c) => c.storeId === storeId && c.status === "pending" && c.square,
-        ),
-        "Resolve pending Square checkouts before changing the integration.",
-        409,
+      const active = await this.domain.db.get<Integration>(
+        "paymentIntegrations",
+        storeId,
       );
-      await this.domain.db.put("paymentIntegrations", config);
-      await this.domain.db.put("stores", {
-        ...current,
-        paymentProvider: "square",
-        onlinePaymentsEnabled: current.onlinePaymentsEnabled ?? false,
-      });
+      const apply = activate || active?.environment === config.environment;
+      if (apply) await this.assertNoPendingPayments(storeId);
+      if (active) await this.remember(active);
+      await this.remember(config);
+      if (apply) {
+        await this.domain.db.put("paymentIntegrations", config);
+        await this.domain.db.put("stores", {
+          ...current,
+          paymentProvider: "square",
+          onlinePaymentsEnabled: current.onlinePaymentsEnabled ?? false,
+        });
+      } else {
+        await this.domain.monitoring.activity(
+          "payment_settings_change",
+          `Cafe Square ${config.environment} configuration saved.`,
+          {
+            actor: {
+              id: user.id,
+              email: user.email,
+              role: user.role ?? "unassigned",
+            },
+            storeId,
+            target: storeId,
+          },
+        );
+      }
     });
-    return this.status(storeId);
+    return this.integrationStatus(storeId, config);
   }
   private async config(storeId: string) {
     const config = await this.domain.db.get<Integration>(
@@ -295,11 +420,13 @@ export class SquarePayments {
     assert(config, "Configure the cafe's Square integration first.", 503);
     return config;
   }
-  async ordersConnection(storeId: string) {
-    const config = await this.domain.db.get<Integration>(
-      "paymentIntegrations",
-      storeId,
-    );
+  async ordersConnection(
+    storeId: string,
+    environment?: "sandbox" | "production",
+  ) {
+    const config = environment
+      ? await this.savedConfiguration(storeId, environment)
+      : await this.domain.db.get<Integration>("paymentIntegrations", storeId);
     if (!config) return;
     return {
       environment: config.environment,
@@ -688,6 +815,11 @@ export class SquarePayments {
     const user = await this.domain.account(form.userId);
     assert(user && !user.disabled, "Account unavailable.", 403);
     await this.domain.requireCardPayments(user);
+    assert(
+      this.sameIntegration(await this.config(form.storeId), form.integration),
+      "The Square configuration changed. Return to the app and open a new payment form.",
+      409,
+    );
     const c = form.checkoutId
       ? await this.domain.db.get<Checkout>("checkouts", form.checkoutId)
       : undefined;

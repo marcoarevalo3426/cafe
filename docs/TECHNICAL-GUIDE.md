@@ -82,6 +82,7 @@ are logical application relationships, not separate SQL tables with foreign keys
 | `vouchers`                          | Unique code, issuing `storeId`, associated email, balance, expiry and optional checkout reservation |
 | `coffeeLoyalty`                     | Account/cafe progress, earned purchases, rewards spent and redeemed                                 |
 | `savedCards`, `paymentIntegrations` | Account/cafe vault references and encrypted cafe credentials                                        |
+| `squareConfigurations`              | Cafe/environment-keyed saved Sandbox and Production connections; tokens remain encrypted            |
 | `passwords`, `passwordResets`       | Account-ID-linked hashes and recovery records                                                       |
 | `sessions`                          | Expiring account/guest sessions                                                                     |
 | `feedback`                          | Sender/cafe association and independent recipient deletion markers                                  |
@@ -183,6 +184,16 @@ purchase identity. Unknown `/api` routes return JSON rather than the SPA HTML.
   native bearer-session flow.
 - Square access tokens are encrypted server-side using a stable payment-encryption
   key. Secure forms expose the provider's public configuration, not merchant tokens.
+  Admin Settings manages two saved connections per cafe in `squareConfigurations`;
+  `paymentIntegrations` remains the active connection used for new payments. Legacy
+  active records are read without automatic writes. Admin-only configuration and
+  environment endpoints are under `/api/admin/cafes/:id/square/`. Activation requires
+  a valid saved connection and no pending Square checkout/provider-sync tasks.
+  Cafe online-payment activation is preserved. Saved cards and forms cannot cross
+  environments, and existing Square order jobs can resolve their original saved
+  environment after a mode change. Cafe/account deletion also removes the saved
+  configurations. Migration bundles require the original encryption key for both
+  active and saved connections.
 - AWS runtime secrets are loaded from the existing SSM SecureString. The Square
   signature key and exact webhook URL are server configuration, never web variables.
 - Email/push jobs are persisted and retried. Sensitive temporary-access email

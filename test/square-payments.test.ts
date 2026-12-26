@@ -256,6 +256,252 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   };
 }
 
+test("Admin keeps separate encrypted Square configurations per cafe and activates either environment without losing the other", async (t) => {
+  const {
+    db,
+    square,
+    store,
+    other,
+    admin,
+    post,
+    get,
+    connect,
+    connection,
+    calls,
+    faults,
+  } = await setup(t);
+  await connect();
+  const path = `/admin/cafes/${store.id}/square`;
+  const original = await db.get("paymentIntegrations", store.id);
+  const production = {
+    ...connection,
+    environment: "production",
+    applicationId: "production-app",
+    locationId: "PROD_LOCATION",
+    accessToken: "production-fixture-secret",
+  };
+  const saved = await post(`${path}/configurations/production`, production);
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).environment, "production");
+  assert.equal(calls.at(-1)!.host, "connect.squareup.com");
+  assert.equal(calls.at(-1)!.authorization, `Bearer ${production.accessToken}`);
+  assert.deepEqual(await db.get("paymentIntegrations", store.id), original);
+  const status = await (await get(`${path}/configurations`)).json();
+  assert.equal(status.activeEnvironment, "sandbox");
+  assert.equal(status.sandbox.configured, true);
+  assert.equal(status.production.configured, true);
+  assert.equal(status.production.locationId, production.locationId);
+  assert.doesNotMatch(
+    JSON.stringify(status),
+    /encryptedToken|accessToken|fixture-secret|private-token/,
+  );
+  const profiles = await db.list("squareConfigurations");
+  assert.equal(profiles.length, 2);
+  assert.doesNotMatch(
+    JSON.stringify(profiles),
+    /production-fixture-secret|test-square-private-token/,
+  );
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "production" })).status,
+    200,
+  );
+  assert.equal((await square.status(store.id)).environment, "production");
+  assert.equal(
+    (await db.get<Store>("stores", store.id))!.onlinePaymentsEnabled,
+    true,
+  );
+  assert.equal(
+    (await square.configurations(admin, other.id)).activeEnvironment,
+    null,
+  );
+  assert.equal((await square.status(other.id)).configured, false);
+  const sandbox = await square.ordersConnection(store.id, "sandbox");
+  await sandbox!.call(`/locations/${connection.locationId}`);
+  assert.equal(calls.at(-1)!.host, "connect.squareupsandbox.com");
+  assert.equal(calls.at(-1)!.authorization, `Bearer ${connection.accessToken}`);
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "sandbox" })).status,
+    200,
+  );
+  assert.deepEqual(await square.status(store.id), status.sandbox);
+  // A blank token reuses only this environment's own saved token.
+  assert.equal(
+    (
+      await post(`${path}/configurations/production`, {
+        ...production,
+        accessToken: "",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(calls.at(-1)!.authorization, `Bearer ${production.accessToken}`);
+  assert.equal((await square.status(store.id)).environment, "sandbox");
+  await db.put("monitoring", {
+    id: "provider-sync",
+    tasks: [
+      {
+        provider: "square",
+        storeId: store.id,
+        kind: "payments",
+        cursor: "sandbox-cursor",
+      },
+    ],
+  });
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "production" })).status,
+    409,
+  );
+  assert.equal((await square.status(store.id)).environment, "sandbox");
+  await db.delete("monitoring", "provider-sync");
+  const before = await db.list("squareConfigurations");
+  faults.badLocation = true;
+  assert.equal(
+    (await post(`${path}/configurations/production`, production)).status,
+    400,
+  );
+  assert.deepEqual(await db.list("squareConfigurations"), before);
+});
+
+test("Admin environment controls reject unauthorized users, unverified configurations, pending payments and stale forms", async (t) => {
+  const {
+    db,
+    d,
+    square,
+    store,
+    post,
+    get,
+    connect,
+    connection,
+    customerLogin,
+    ownerLogin,
+    orderBody,
+    admin,
+    other,
+  } = await setup(t);
+  const path = `/admin/cafes/${store.id}/square`;
+  for (const token of [
+    ownerLogin.token,
+    customerLogin.token,
+    "invalid-session",
+  ])
+    for (const response of [
+      await get(`${path}/configurations`, token),
+      await post(`${path}/configurations/production`, connection, token),
+      await post(`${path}/environment`, { environment: "production" }, token),
+    ])
+      assert.equal(response.status, token === "invalid-session" ? 401 : 403);
+  await connect();
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "production" })).status,
+    409,
+  );
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "invalid" })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await post(`/admin/cafes/${other.id}/square/configurations/production`, {
+        ...connection,
+        environment: "production",
+        accessToken: "",
+      })
+    ).status,
+    400,
+  );
+  const formUrl = await square.openForm(
+    customerLogin.user,
+    store.id,
+    "http://localhost:8080",
+  );
+  const formToken = formUrl.split("/").at(-1)!;
+  assert.equal((await square.form(formToken)).config.environment, "sandbox");
+  assert.equal(
+    (
+      await post(`${path}/configurations/production`, {
+        ...connection,
+        environment: "production",
+        applicationId: "production-app",
+        accessToken: "production-secret",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "production" })).status,
+    200,
+  );
+  await assert.rejects(square.form(formToken), /configuration changed/);
+  const checkout = await post(
+    "/checkout",
+    orderBody,
+    customerLogin.token,
+    "environment-pending",
+  );
+  assert.equal(checkout.status, 200);
+  assert.equal(
+    (await post(`${path}/environment`, { environment: "sandbox" })).status,
+    409,
+  );
+  assert.equal((await square.status(store.id)).environment, "production");
+  // Saving the inactive configuration is safe while a payment is pending.
+  assert.equal(
+    (
+      await post(`${path}/configurations/sandbox`, {
+        ...connection,
+        accessToken: "",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await post(`${path}/configurations/production`, {
+        ...connection,
+        environment: "production",
+        accessToken: "production-secret",
+      })
+    ).status,
+    409,
+  );
+  const active = await db.get("paymentIntegrations", store.id);
+  const bad = new SquarePayments(
+    d,
+    async () => {
+      throw new Error("No request allowed");
+    },
+    () => undefined,
+  );
+  await assert.rejects(
+    bad.activateEnvironment(admin, store.id, { environment: "production" }),
+    /Verify and save/,
+  );
+  assert.deepEqual(await db.get("paymentIntegrations", store.id), active);
+});
+
+test("Admin reads legacy integrations without migrating them and rejects profiles copied to a different cafe", async (t) => {
+  const { db, square, store, other, admin, connect } = await setup(t);
+  await connect();
+  for (const row of await db.list<{ id: string }>("squareConfigurations"))
+    await db.delete("squareConfigurations", row.id);
+  const legacy = await db.get("paymentIntegrations", store.id);
+  assert.equal(
+    (await square.configurations(admin, store.id)).sandbox.configured,
+    true,
+  );
+  assert.equal((await db.list("squareConfigurations")).length, 0);
+  assert.deepEqual(await db.get("paymentIntegrations", store.id), legacy);
+  await db.put("squareConfigurations", {
+    id: `${other.id}:sandbox`,
+    storeId: other.id,
+    integration: legacy,
+  });
+  assert.equal(
+    (await square.configurations(admin, other.id)).sandbox.configured,
+    false,
+  );
+});
+
 test("Admin cafe editing saves the profile and tier while online activation requires a verified integration", async (t) => {
   const { db, store, owner, post, ownerLogin, connect } = await setup(t);
   const body = {

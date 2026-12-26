@@ -1,7 +1,25 @@
 export const ALERT_EMAIL = "marco.arevalo3426@gmail.com";
 export type ReportKind = "payments" | "activity";
-export type PaymentState =
-  "successful" | "failed" | "pending" | "cancelled" | "refunded";
+export const PAYMENT_STATES = [
+  "successful",
+  "failed",
+  "pending",
+  "cancelled",
+  "refunded",
+] as const;
+export type PaymentState = (typeof PAYMENT_STATES)[number];
+export interface PaymentTrendsReport {
+  storeId: string;
+  storeName: string;
+  startDate: string;
+  endDate: string;
+  timeZone: "UTC";
+  states: PaymentState[];
+  points: { date: string; counts: Record<PaymentState, number> }[];
+  totals: Record<PaymentState, number>;
+  total: number;
+  coverage?: string;
+}
 export interface Actor {
   id: string;
   email: string;
@@ -66,6 +84,7 @@ export interface ReportFilters {
   startDate?: string;
   endDate?: string;
   state?: string;
+  states?: PaymentState[];
   page?: number;
 }
 export interface OperationsReport<T> {

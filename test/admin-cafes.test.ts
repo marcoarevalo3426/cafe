@@ -12,6 +12,7 @@ const related = [
   "orders",
   "checkouts",
   "builds",
+  "squareConfigurations",
 ];
 
 async function setup(t: { after: (fn: () => Promise<void>) => void }) {

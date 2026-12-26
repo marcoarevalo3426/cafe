@@ -100,7 +100,10 @@ async function main() {
     config.SMTP_USER && config.SMTP_PASSWORD,
     "Bundle is missing runtime mail configuration.",
   );
-  if ((rows.paymentIntegrations ?? []).length) {
+  if (
+    (rows.paymentIntegrations ?? []).length ||
+    (rows.squareConfigurations ?? []).length
+  ) {
     assert(
       /^[a-f\d]{64}$/i.test(config.PAYMENT_ENCRYPTION_KEY ?? ""),
       "The original payment encryption key is required to restore cafe integrations.",

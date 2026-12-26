@@ -4,13 +4,17 @@ import type { Storage } from "./storage";
 import { AppError, assert, type Domain, type Checkout } from "./domain";
 import type { User, Voucher, Store, Order } from "../src/types";
 import { calendarDateRange } from "../src/order-reports";
+import { defaultPaymentDates, emptyPaymentCounts } from "../src/payment-trends";
 import {
   ALERT_EMAIL,
   DEFAULT_MONITORING_POLICY,
+  PAYMENT_STATES,
   type Actor,
   type ActivityLog,
   type MonitoringPolicy,
   type PaymentLog,
+  type PaymentState,
+  type PaymentTrendsReport,
   type OperationsReport,
   type ReportKind,
 } from "../src/monitoring";
@@ -23,6 +27,21 @@ export const actorFor = (user?: User | null): Actor =>
 const key = (value: string) => createHash("sha256").update(value).digest("hex");
 const collection = (kind: ReportKind) =>
   kind === "payments" ? "paymentLogs" : "activityLogs";
+const isAccountActivity = (row: ActivityLog) =>
+  row.actor?.role === "customer" || row.actor?.role === "owner";
+function paymentStates(value: unknown): PaymentState[] | undefined {
+  if (value === undefined) return;
+  assert(
+    Array.isArray(value) &&
+      value.length <= PAYMENT_STATES.length &&
+      new Set(value).size === value.length &&
+      value.every((state: unknown) =>
+        PAYMENT_STATES.includes(state as PaymentState),
+      ),
+    "Choose valid payment statuses.",
+  );
+  return value as PaymentState[];
+}
 export class Monitoring {
   constructor(private domain: Domain) {}
   get db() {
@@ -362,6 +381,8 @@ export class Monitoring {
   ): Promise<OperationsReport<any>> {
     this.domain.require(user, ["admin"]);
     const { range, storeId } = this.filter(body);
+    const states =
+      kind === "payments" ? paymentStates(body?.states) : undefined;
     const tombstones = new Set(
       (await this.db.list<{ id: string }>("reportDeletions")).map((r) => r.id),
     );
@@ -378,6 +399,10 @@ export class Monitoring {
       rows = paid.filter(
         (r) => r.provider !== "app" || !observed.has(r.checkoutId),
       );
+    } else {
+      // Scope the table, pagination and CSV to the actor's recorded account role.
+      // Keep the full audit stream available to anomaly detection.
+      rows = (rows as ActivityLog[]).filter(isAccountActivity);
     }
     rows = rows
       .filter(
@@ -386,7 +411,8 @@ export class Monitoring {
           (!storeId || r.storeId === storeId) &&
           (!range ||
             (r.createdAt >= range.start && r.createdAt < range.endExclusive)) &&
-          (!body?.state || ("state" in r && r.state === body.state)),
+          (!body?.state || ("state" in r && r.state === body.state)) &&
+          (states === undefined || ("state" in r && states.includes(r.state))),
       )
       .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
     const page = body?.page ?? 1;
@@ -404,6 +430,57 @@ export class Monitoring {
               "App checkout history and verified provider observations. Provider sync status is shown separately; missing provider data is not a zero balance.",
           }
         : {}),
+    };
+  }
+  async paymentTrends(user: User, body: any): Promise<PaymentTrendsReport> {
+    this.domain.require(user, ["admin"]);
+    assert(
+      typeof body?.storeId === "string" && body.storeId.length > 0,
+      "Select a cafe to generate the payments graph.",
+    );
+    const store = await this.db.get<Store>("stores", body.storeId);
+    assert(store, "Select an existing cafe.");
+    const defaults = defaultPaymentDates();
+    const startDate = body.startDate ?? defaults.startDate;
+    const endDate = body.endDate ?? defaults.endDate;
+    const filters = {
+      storeId: store.id,
+      startDate,
+      endDate,
+      states: paymentStates(body.states) ?? [...PAYMENT_STATES],
+    };
+    // Validate the full range and statuses before reconciling or generating data.
+    const { range } = this.filter(filters);
+    await this.reconcile();
+    const report = await this.report(user, "payments", filters, true);
+    const points: PaymentTrendsReport["points"] = [];
+    for (let at = range!.start; at < range!.endExclusive; at += 86400000)
+      points.push({
+        date: new Date(at).toISOString().slice(0, 10),
+        counts: emptyPaymentCounts(),
+      });
+    const byDate = new Map(points.map((point) => [point.date, point.counts]));
+    const totals = emptyPaymentCounts();
+    for (const row of report.rows as PaymentLog[]) {
+      const counts = byDate.get(
+        new Date(row.createdAt).toISOString().slice(0, 10),
+      );
+      if (counts) {
+        counts[row.state]++;
+        totals[row.state]++;
+      }
+    }
+    return {
+      storeId: store.id,
+      storeName: store.name,
+      startDate,
+      endDate,
+      timeZone: "UTC",
+      states: filters.states,
+      points,
+      totals,
+      total: report.total,
+      coverage: report.coverage,
     };
   }
   async deleteLogs(user: User, kind: ReportKind, body: any) {
@@ -436,6 +513,30 @@ export class Monitoring {
         { actor: actorFor(user), target: kind },
       );
       return { removed: body.ids.length };
+    });
+  }
+  async deleteAllAccountActivity(user: User, body: any) {
+    this.domain.require(user, ["admin"]);
+    assert(
+      body?.confirm === true,
+      "Confirm deletion of all Account activity logs.",
+    );
+    return this.db.atomic(async () => {
+      // Read the raw collection so filters, pagination and previous report
+      // removals cannot leave Customer/Owner activity behind.
+      const rows = (await this.db.list<ActivityLog>("activityLogs")).filter(
+        isAccountActivity,
+      );
+      for (const row of rows) {
+        await this.db.delete("activityLogs", row.id);
+        await this.db.delete("reportDeletions", `activity:${row.id}`);
+      }
+      await this.activity(
+        "logs_delete",
+        `${rows.length} Account activity logs permanently deleted across all cafes and dates.`,
+        { actor: actorFor(user), target: "activity" },
+      );
+      return { deleted: rows.length };
     });
   }
   async export(user: User, kind: ReportKind, body: any) {

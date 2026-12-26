@@ -46,6 +46,11 @@ export interface SquareIntegrationStatus {
   configured: boolean;
   locationName?: string;
 }
+export interface SquareConfigurations {
+  activeEnvironment: "sandbox" | "production" | null;
+  sandbox: SquareIntegrationStatus;
+  production: SquareIntegrationStatus;
+}
 export interface Variation {
   id: string;
   name: string;

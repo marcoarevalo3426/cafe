@@ -756,6 +756,9 @@ export function createApp(
       ),
     );
   });
+  app.post("/api/admin/operations/payments/trends", auth, async (req, res) => {
+    res.json(await d.monitoring.paymentTrends(res.locals.user, req.body));
+  });
   app.post("/api/admin/operations/:kind/delete", auth, async (req, res) => {
     assert(
       ["payments", "activity"].includes(String(req.params.kind)),
@@ -769,6 +772,15 @@ export function createApp(
       ),
     );
   });
+  app.post(
+    "/api/admin/operations/activity/delete-all",
+    auth,
+    async (req, res) => {
+      res.json(
+        await d.monitoring.deleteAllAccountActivity(res.locals.user, req.body),
+      );
+    },
+  );
   app.post("/api/admin/operations/:kind/export", auth, async (req, res) => {
     assert(
       ["payments", "activity"].includes(String(req.params.kind)),
@@ -1165,6 +1177,46 @@ export function createApp(
     await stripe.paymentMethods.detach(method.id);
     res.json({ ok: true });
   });
+  app.get(
+    "/api/admin/cafes/:id/square/configurations",
+    auth,
+    async (req, res) => {
+      res.json(
+        await square.configurations(res.locals.user, String(req.params.id)),
+      );
+    },
+  );
+  app.post(
+    "/api/admin/cafes/:id/square/configurations/:environment",
+    auth,
+    async (req, res) => {
+      d.require(res.locals.user, ["admin"]);
+      res.json(
+        await square.configure(
+          res.locals.user,
+          String(req.params.id),
+          {
+            ...req.body,
+            environment: String(req.params.environment),
+          },
+          false,
+        ),
+      );
+    },
+  );
+  app.post(
+    "/api/admin/cafes/:id/square/environment",
+    auth,
+    async (req, res) => {
+      res.json(
+        await square.activateEnvironment(
+          res.locals.user,
+          String(req.params.id),
+          req.body,
+        ),
+      );
+    },
+  );
   app.get("/api/admin/cafes/:id/square", auth, async (req, res) => {
     d.require(res.locals.user, ["admin"]);
     const storeId = String(req.params.id);
@@ -1444,6 +1496,7 @@ export function createApp(
             "testingCards",
             "paymentForms",
             "paymentAttempts",
+            "squareConfigurations",
             "coffeeLoyalty",
             "customerActivity",
             "passwordResets",
