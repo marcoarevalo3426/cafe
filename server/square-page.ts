@@ -112,7 +112,10 @@ export const squareClientScript = () => String.raw`(() => {
   };
   (async () => {
     try {
-      if (!window.isSecureContext || location.protocol !== "https:")
+      const localSandbox = config.environment === "sandbox" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      if (!window.isSecureContext ||
+          (location.protocol !== "https:" && !localSandbox))
         throw new Error(
           "Secure payments require an HTTPS site. Open the live app to use Apple Pay, Google Pay or Square card payments.",
         );

@@ -16,6 +16,8 @@ function page(
     initializeFails?: boolean;
     tokenValue?: string;
     cardId?: string;
+    environment?: string;
+    secureContext?: boolean;
   } = {},
 ) {
   const events: string[] = [];
@@ -24,6 +26,7 @@ function page(
   const tokenizations: any[] = [];
   const elements = new Map<string, any>();
   const config = {
+    environment: options.environment ?? "production",
     method,
     purpose: "charge",
     amount: "10.00",
@@ -101,7 +104,7 @@ function page(
     },
   };
   const window = {
-    isSecureContext: true,
+    isSecureContext: options.secureContext ?? true,
     parent: { postMessage: (...args: any[]) => messages.push(args) },
     Square: { payments: () => payments },
   };
@@ -134,6 +137,40 @@ test("saved-card checkout passes the selected card to Square and submits its opa
   assert.equal(p.requests.length, 1);
   assert.equal(p.requests[0].sourceId, "opaque-square-verified-card-token");
   assert.ok(!p.events.includes("verify"));
+});
+
+test("only Sandbox on secure loopback may use HTTP for card testing", async () => {
+  for (const hostname of ["localhost", "127.0.0.1", "[::1]"]) {
+    const p = page(squareClientScript(), "card", {
+      environment: "sandbox",
+      url: `http://${hostname}:8180/api/payments/form/test`,
+    });
+    await p.flush();
+    assert.equal(p.elements.get("submit").disabled, false);
+  }
+  for (const options of [
+    {
+      environment: "production",
+      url: "http://localhost:8180/api/payments/form/test",
+    },
+    {
+      environment: "sandbox",
+      url: "http://cafe.example/api/payments/form/test",
+    },
+    {
+      environment: "sandbox",
+      url: "http://localhost:8180/api/payments/form/test",
+      secureContext: false,
+    },
+  ]) {
+    const p = page(squareClientScript(), "card", options);
+    await p.flush();
+    assert.equal(p.elements.get("submit").disabled, true);
+    assert.match(
+      p.elements.get("status").textContent,
+      /Secure payments require/,
+    );
+  }
 });
 
 test("local and minified production wallet scripts initialize and tokenize from the click before verification or submission", async () => {
