@@ -1,0 +1,29 @@
+src/cart-payment.ts
+  s_28d8a426d303da::t_b953164cfd0e43 1-10
+test/cart-payment.test.ts
+  s_28d8a426d303da::t_ebe363efa1041e 3-7,14-37,44-52,54-61
+  s_28d8a426d303da::t_b953164cfd0e43 8-9,12-13,38-43,53,62-64
+  s_28d8a426d303da::t_2d67c4558935c0 65
+docs/CUSTOMER-GUIDE.md
+  s_28d8a426d303da::t_ebe363efa1041e 40-43,45-46
+  s_28d8a426d303da::t_b953164cfd0e43 44
+src/Customer.tsx
+  s_28d8a426d303da::t_b953164cfd0e43 42,461,487,489,512
+  s_28d8a426d303da::t_ebe363efa1041e 447-451,513-515,852,889-890,1124-1129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5ba04ae46e98e582604e2c2e382ea22981619036",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
