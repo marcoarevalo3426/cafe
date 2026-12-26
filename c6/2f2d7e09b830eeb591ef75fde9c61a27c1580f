@@ -1,0 +1,88 @@
+src/request-id.ts
+  s_28d8a426d303da::t_360688c9694ab5 1,6
+  s_28d8a426d303da::t_5b2185b542dc07 2-5
+server/lambda.ts
+  s_28d8a426d303da::t_5b2185b542dc07 5-9,76-79,148-153
+  s_28d8a426d303da::t_360688c9694ab5 80-81,145-146,170,173
+server/square-page.ts
+  s_28d8a426d303da::t_4be3ded1226133 94-95
+test/startup-request.test.ts
+  s_28d8a426d303da::t_0b6d0bd7c4ceae 165-185,187-189,193-200,203-204,212-215
+  s_28d8a426d303da::t_0f5d37bff3d315 3-4,162-164,186,190-192,201-202,205-211,216-218
+  s_28d8a426d303da::t_7a14bbc0fade3b 153
+  s_28d8a426d303da::t_4be3ded1226133 1-2,5,11-14,32-38,63-68,82-88,107,125-128,139-143,151-152,161,219
+  s_28d8a426d303da::t_3693c90830721c 150,160
+  s_28d8a426d303da::t_5b2185b542dc07 6-10,15-31,39-62,69-81,89-106,108-124,129-138,144-149,154-159
+test/request-logging.test.ts
+  s_28d8a426d303da::t_4be3ded1226133 1-7,13-18,29-31,44-46,51-54,58-63,69-78,105-106,113-116,137
+  s_28d8a426d303da::t_5b2185b542dc07 8-12,19-28,32-43,47-50,55-57,64-68,79-104,107-111,117-136
+  s_28d8a426d303da::t_825b1aeb70046d 112
+test/lambda-startup.test.ts
+  s_28d8a426d303da::t_f5c53e5fc672ab 6-9,14-16,18-21,29-32
+  s_28d8a426d303da::t_1bd87bc1fe4bf2 1-5,10-13,17,22-28,33-34
+test/error-logs.test.ts
+  s_28d8a426d303da::t_62b9a15a176237 291-292,297
+  s_28d8a426d303da::t_768be3b2720910 293-296
+src/AdminApp.tsx
+  s_28d8a426d303da::t_7a14bbc0fade3b 90
+  s_28d8a426d303da::t_360688c9694ab5 10,112
+server/app.ts
+  s_28d8a426d303da::t_768be3b2720910 1671-1681,1683-1685
+  s_28d8a426d303da::t_5b2185b542dc07 36-41,100-110,243-246,1652-1661
+  s_28d8a426d303da::t_360688c9694ab5 92-99,111-113,278,285,1650-1651,1665
+src/Auth.tsx
+  s_28d8a426d303da::t_7a14bbc0fade3b 6,40
+server/monitoring.ts
+  s_28d8a426d303da::t_360688c9694ab5 8,643-644
+src/api.ts
+  s_28d8a426d303da::t_360688c9694ab5 3,20,37
+  s_28d8a426d303da::t_5b2185b542dc07 21-36,38-40
+test/saved-cards.test.ts
+  s_28d8a426d303da::t_5b2185b542dc07 628-632
+  s_28d8a426d303da::t_f5c53e5fc672ab 442-443,447-454
+  s_28d8a426d303da::t_1bd87bc1fe4bf2 441,444-446,455-460
+  s_28d8a426d303da::t_4be3ded1226133 485
+docs/TECHNICAL-GUIDE.md
+  s_28d8a426d303da::t_825b1aeb70046d 182
+  s_28d8a426d303da::t_0f5d37bff3d315 170-181,183-195
+src/startup-request.ts
+  s_28d8a426d303da::t_5b2185b542dc07 6-10,12-13,20-22,30-43,45-51
+  s_28d8a426d303da::t_1bd87bc1fe4bf2 25
+  s_28d8a426d303da::t_360688c9694ab5 1-5,11,14-19,23-24,26-29,44,52-57
+src/App.tsx
+  s_28d8a426d303da::t_360688c9694ab5 31,261
+  s_28d8a426d303da::t_1bd87bc1fe4bf2 270-273,281,283,286
+  s_28d8a426d303da::t_f5c53e5fc672ab 274-280
+  s_28d8a426d303da::t_7a14bbc0fade3b 177
+test/square-page.test.ts
+  s_28d8a426d303da::t_1bd87bc1fe4bf2 17-18,24,38,67,69,121,124,129-137
+  s_28d8a426d303da::t_f5c53e5fc672ab 70-73,77-79,125-128
+  s_28d8a426d303da::t_c8de360f193f20 138
+server/square.ts
+  s_28d8a426d303da::t_4be3ded1226133 877-880
+src/Customer.tsx
+  s_28d8a426d303da::t_360688c9694ab5 1138-1141
+src/api-response.ts
+  s_28d8a426d303da::t_7a14bbc0fade3b 16
+  s_28d8a426d303da::t_360688c9694ab5 1-3,10-15,19-20,25,37,44,46
+  s_28d8a426d303da::t_5b2185b542dc07 4-9,17-18,22-24,26-31,39-41,50-52
+server/request-context.ts
+  s_28d8a426d303da::t_5b2185b542dc07 6-7,10-13,16-24,31-40
+  s_28d8a426d303da::t_360688c9694ab5 1-5,8-9,14-15,25-30,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c62f2d7e09b830eeb591ef75fde9c61a27c1580f",
+  "prompts": {},
+  "sessions": {
+    "s_28d8a426d303da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d1a9-c5bf-71c2-96ca-d3b28f3787d2",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "marcoarevalo <marco.arevalo@gentrack.com>"
+    }
+  }
+}
