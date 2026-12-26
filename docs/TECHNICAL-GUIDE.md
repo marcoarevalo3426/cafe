@@ -167,6 +167,32 @@ Admin account-management actions use the authenticated Admin API. Owners are
 checked against the requested cafe; customers/guests are checked against their
 purchase identity. Unknown `/api` routes return JSON rather than the SPA HTML.
 
+## Startup recovery and request tracing
+
+Main and Admin bootstrap GETs make up to three attempts for network failures,
+timeouts and HTTP 408/429/500/502/503/504. Each attempt has a 15-second deadline;
+retry delays use one- and two-second backoff with small jitter. Short Retry-After
+values are respected, while waits above five seconds stop automatic retries.
+Authentication/validation failures and malformed successful responses are not
+retried. Sign-in, checkout, payment and cancellation POSTs are never automatically
+replayed by this mechanism. Background refreshes do not overlap each other.
+
+Every server request receives an `X-Request-ID` before parsing/authentication.
+Lambda uses its trusted invocation ID; local requests receive a generated UUID.
+Client-supplied IDs are not trusted. Server-error JSON includes the reference, and final
+startup errors display it. CloudWatch request, database and initialization errors
+carry that ID, safe error types and available AWS provider request IDs. Unhandled
+application error-log records also include it. Raw request URLs, payment-form
+tokens, request bodies, cookies, credentials and exception messages/stacks are not
+included in these diagnostics. Routes use templates or a safe startup allowlist.
+
+The cart closes its review dialog immediately after Continue to secure payment;
+an embedded secure form opens when checkout preparation finishes. Square SDK
+source tokens are treated as opaque, bounded values instead of requiring old
+`cnon:`/`wnon:` prefixes. Raw numeric card values and malformed input are rejected;
+existing saved-card ownership, environment, fingerprint, amount/currency and
+checkout-idempotency checks remain in force before capture.
+
 ## Credentials, sessions and outbound messages
 
 - Passwords use salted, versioned scrypt hashes and constant-time verification.

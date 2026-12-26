@@ -28,6 +28,7 @@ import {
 } from "./ui";
 import { AppContext } from "./context";
 import { api, initializeSession, setSession, requestKey } from "./api";
+import { apiErrorMessage } from "./api-response";
 import {
   checkoutParams,
   clearCheckoutParams,
@@ -173,11 +174,7 @@ export default function App() {
         if (success) setMessage(success);
         return result;
       } catch (e) {
-        setMessage(
-          e instanceof Error
-            ? e.message
-            : "Something went wrong. Please try again.",
-        );
+        setMessage(apiErrorMessage(e));
         return undefined;
       } finally {
         lock.current = false;
@@ -261,7 +258,7 @@ export default function App() {
         clearCheckoutParams();
       }
     } catch (e) {
-      setFatal((e as Error).message);
+      setFatal(apiErrorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -270,11 +267,23 @@ export default function App() {
     void start();
   }, [start]);
   useEffect(() => {
+    let refreshing = false;
+    const update = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        await refresh();
+      } catch {
+        /* Keep the last usable screen during a temporary failure. */
+      } finally {
+        refreshing = false;
+      }
+    };
     const interval = setInterval(() => {
-      if (current.current.user) void refresh().catch(() => {});
+      if (current.current.user) void update();
     }, 10000);
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void refresh().catch(() => {});
+      if (state === "active") void update();
     });
     return () => {
       clearInterval(interval);

@@ -33,6 +33,12 @@ import { squarePage, squareClientScript } from "./square-page";
 import { saveTestingCard, testingCards } from "./testing-cards";
 import type { User, Store, Voucher, SavedCard } from "../src/types";
 import { requestErrorCategory } from "../src/error-logs";
+import {
+  requestContext,
+  requestIdFor,
+  requestRoute,
+  safeErrorDetails,
+} from "./request-context";
 export function createApp(
   d: Domain,
   {
@@ -83,6 +89,28 @@ export function createApp(
     isLocalTestingRequest(req);
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
+  app.use((req, res, next) => {
+    const requestId = requestContext.getStore()?.requestId ?? requestIdFor();
+    const started = performance.now();
+    res.locals.requestId = requestId;
+    res.locals.requestPhase = "middleware";
+    res.setHeader("X-Request-ID", requestId);
+    res.on("finish", () => {
+      if (process.env.MONITORING_TELEMETRY === "1" || res.statusCode >= 500)
+        process.stdout.write(
+          JSON.stringify({
+            kind: res.statusCode >= 500 ? "api_error" : "api_response",
+            requestId,
+            method: req.method,
+            status: res.statusCode,
+            durationMs: Math.round(performance.now() - started),
+            route: requestRoute(req.path, req.route?.path),
+            at: Date.now(),
+          }) + "\n",
+        );
+    });
+    requestContext.run({ requestId }, next);
+  });
   app.use(
     helmet({
       contentSecurityPolicy: production
@@ -213,6 +241,10 @@ export function createApp(
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Credentials", "true");
       res.setHeader(
+        "Access-Control-Expose-Headers",
+        "X-Request-ID, Retry-After",
+      );
+      res.setHeader(
         "Access-Control-Allow-Headers",
         "Content-Type, Authorization, X-Cafe-Client, X-Cafe-Surface, Idempotency-Key",
       );
@@ -243,25 +275,14 @@ export function createApp(
         : undefined);
     const sessionToken = bearer ?? cookie;
     res.locals.sessionToken = sessionToken;
+    res.locals.requestPhase = "authentication";
     const principal =
       sessionToken?.startsWith("testing_") && !testingAvailable(req)
         ? null
         : await d.authenticate(sessionToken);
     res.locals.user = principal?.guest ? null : principal;
     res.locals.guest = principal?.guest ? principal : null;
-    const started = performance.now();
-    res.on("finish", () => {
-      if (process.env.MONITORING_TELEMETRY === "1")
-        process.stdout.write(
-          JSON.stringify({
-            kind: res.statusCode >= 500 ? "api_error" : "api_response",
-            status: res.statusCode,
-            durationMs: Math.round(performance.now() - started),
-            route: req.route?.path ?? "unknown",
-            at: Date.now(),
-          }) + "\n",
-        );
-    });
+    res.locals.requestPhase = "handler";
     actorContext.run(actorFor(res.locals.user ?? res.locals.guest), next);
   });
   const auth = (req: any, res: any, next: any) => {
@@ -1626,31 +1647,42 @@ export function createApp(
     res.sendFile(resolve("dist/index.html"));
   });
   app.use(async (err: any, req: express.Request, res: any, _next: any) => {
+    const requestId = res.locals.requestId;
+    if (!(err instanceof AppError) || err.status >= 500)
+      process.stderr.write(
+        JSON.stringify({
+          kind: "request_failure",
+          requestId,
+          route: requestRoute(req.path, req.route?.path),
+          phase: res.locals.requestPhase,
+          ...safeErrorDetails(err),
+          at: Date.now(),
+        }) + "\n",
+      );
     if (!(err instanceof AppError))
       try {
         await d.log(
-          `Request failed: ${err?.type ?? err?.name ?? "Error"}`,
+          `Request failed: ${safeErrorDetails(err).errorType} [Request ID: ${requestId}]`,
           requestErrorCategory(req.path),
         );
       } catch {
         /* Database errors must still receive a JSON response. */
       }
-    res
-      .status(
+    const status =
+      err instanceof AppError
+        ? err.status
+        : err?.type === "entity.too.large"
+          ? 413
+          : err?.type === "entity.parse.failed"
+            ? 400
+            : 500;
+    res.status(status).json({
+      ...(status >= 500 ? { requestId } : {}),
+      error:
         err instanceof AppError
-          ? err.status
-          : err?.type === "entity.too.large"
-            ? 413
-            : err?.type === "entity.parse.failed"
-              ? 400
-              : 500,
-      )
-      .json({
-        error:
-          err instanceof AppError
-            ? err.message
-            : "Something went wrong. Please try again.",
-      });
+          ? err.message
+          : "Something went wrong. Please try again.",
+    });
   });
   if (prefix) {
     const root = express();

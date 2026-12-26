@@ -874,7 +874,10 @@ export class SquarePayments {
     }
     assert(
       typeof body.sourceId === "string" &&
-        /^(cnon|wnon):[^\s]{1,4000}$/.test(body.sourceId),
+        // Square's SDK tokens are opaque; saved-card tokenization must not
+        // depend on the prefixes used by older single-use card/wallet tokens.
+        /^[\x21-\x7e]{1,4000}$/.test(body.sourceId) &&
+        /[A-Za-z]/.test(body.sourceId),
       "Use the secure Square form to verify your payment details.",
     );
     assert(

@@ -1135,7 +1135,10 @@ export function Cart() {
                 !allowCard ||
                 !onlinePayments
               }
-              onPress={() => void submit(true)}
+              onPress={() => {
+                setCardModal(false);
+                void submit(true);
+              }}
             >
               {guest ? "Enter card details" : "Continue to secure payment"} ·{" "}
               {money(total, store?.currency)}

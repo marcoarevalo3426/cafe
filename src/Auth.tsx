@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { View, KeyboardAvoidingView, Platform } from "react-native";
 import { Copy, Card, Btn, Field, ErrorText, Small, Link } from "./ui";
 import { api, setSession } from "./api";
+import { apiErrorMessage } from "./api-response";
 import { emailValid, type Role, type User } from "./types";
 import { useApp } from "./context";
 import AppLogo from "./AppLogo";
@@ -36,7 +37,7 @@ export default function Auth({ adminOnly = false }: { adminOnly?: boolean }) {
       });
       await completeSignIn(r);
     } catch (e) {
-      setError((e as Error).message);
+      setError(apiErrorMessage(e));
     } finally {
       setBusy(false);
     }

@@ -91,7 +91,8 @@ export const squareClientScript = () => String.raw`(() => {
       });
       const result = await response.json();
       if (!response.ok)
-        throw new Error(result.error || "Unable to complete this request.");
+        throw new Error((result.error || "Unable to complete this request.") +
+          (response.headers.get("X-Request-ID") ? " Request ID: " + response.headers.get("X-Request-ID") : ""));
       if (config.purpose === "save") {
         status.textContent =
           "Card saved successfully. Return to the app to view your saved cards.";

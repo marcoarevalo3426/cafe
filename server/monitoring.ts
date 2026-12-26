@@ -5,6 +5,7 @@ import { AppError, assert, type Domain, type Checkout } from "./domain";
 import type { User, Voucher, Store, Order } from "../src/types";
 import { calendarDateRange } from "../src/order-reports";
 import { defaultPaymentDates, emptyPaymentCounts } from "../src/payment-trends";
+import { requestContext, safeErrorDetails } from "./request-context";
 import {
   ALERT_EMAIL,
   DEFAULT_MONITORING_POLICY,
@@ -639,6 +640,8 @@ export class AuditedStorage implements Storage {
                 kind: "database_failure",
                 operation,
                 collection: kind,
+                requestId: requestContext.getStore()?.requestId,
+                ...safeErrorDetails(error),
                 at: Date.now(),
               }) + "\n",
             );

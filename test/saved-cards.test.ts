@@ -438,6 +438,26 @@ test("Card payment requires an owned saved card and active cafe payments; reques
   assert.equal((await db.list("paymentAttempts")).length, 0);
 });
 
+test("saved-card payment rejects raw numbers, missing tokens, control characters and excessive input before attempting payment", async (t) => {
+  const { db, connect, saveCard, begin, post, orderBody, count } =
+    await setup(t);
+  await connect();
+  const card = await saveCard();
+  const started = await begin({ ...orderBody, savedCardId: card.id });
+  for (const sourceId of [
+    undefined,
+    "",
+    "4111111111111111",
+    "bad token",
+    "bad\nvalue",
+    "x".repeat(4001),
+  ])
+    assert.equal((await post(started.path, { sourceId })).status, 400);
+  assert.equal(count.created, 0);
+  assert.equal(count.captures, 0);
+  assert.equal((await db.list("paymentAttempts")).length, 0);
+});
+
 test("a saved-card checkout uses menu prices, verifies the stored fingerprint before capture and fulfills exactly once", async (t) => {
   const { db, connect, saveCard, begin, post, get, orderBody, count } =
     await setup(t);
@@ -462,7 +482,7 @@ test("a saved-card checkout uses menu prices, verifies the stored fingerprint be
   assert.match(html, /Pay with saved card/);
   assert.ok(!html.includes('id="card-container"'));
   const paid = await post(started.path, {
-    sourceId: "cnon:stored-card-verification",
+    sourceId: "opaque-square-stored-card-verification",
   });
   assert.equal(paid.status, 200);
   const result = await paid.json();
@@ -605,8 +625,11 @@ test("voucher shortfalls require a saved card and a mismatched authorization is 
   );
   faults.wrongFingerprint = true;
   assert.equal(
-    (await post(started.path, { sourceId: "cnon:wrong-card-verification" }))
-      .status,
+    (
+      await post(started.path, {
+        sourceId: "opaque-square-wrong-card-verification",
+      })
+    ).status,
     409,
   );
   assert.equal(count.captures, 0);

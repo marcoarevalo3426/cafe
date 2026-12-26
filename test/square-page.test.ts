@@ -14,11 +14,14 @@ function page(
     tokenStatus?: string;
     verificationFails?: boolean;
     initializeFails?: boolean;
+    tokenValue?: string;
+    cardId?: string;
   } = {},
 ) {
   const events: string[] = [];
   const requests: any[] = [];
   const messages: any[] = [];
+  const tokenizations: any[] = [];
   const elements = new Map<string, any>();
   const config = {
     method,
@@ -32,6 +35,7 @@ function page(
     locationId: "test-location",
     checkoutId: "checkout-one",
     returnUrl: "/",
+    ...(options.cardId ? { cardId: options.cardId } : {}),
   };
   for (const id of [
     "payment-config",
@@ -60,12 +64,19 @@ function page(
     async attach(selector: string) {
       events.push(`attach:${selector}`);
     },
-    async tokenize() {
+    async tokenize(...args: unknown[]) {
       events.push("tokenize");
-      return { status: options.tokenStatus ?? "OK", token: "wnon:test-wallet" };
+      tokenizations.push(args);
+      return {
+        status: options.tokenStatus ?? "OK",
+        token: options.tokenValue ?? "wnon:test-wallet",
+      };
     },
   };
   const payments = {
+    async card() {
+      return instrument;
+    },
     paymentRequest(request: unknown) {
       events.push("request");
       return request;
@@ -107,8 +118,23 @@ function page(
     },
   });
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
-  return { events, requests, messages, elements, flush };
+  return { events, requests, messages, elements, flush, tokenizations };
 }
+
+test("saved-card checkout passes the selected card to Square and submits its opaque SDK token unchanged", async () => {
+  const p = page(squareClientScript(), "card", {
+    cardId: "ccof:selected-saved-card",
+    tokenValue: "opaque-square-verified-card-token",
+  });
+  await p.flush();
+  p.elements.get("submit").click();
+  await p.flush();
+  assert.equal(p.tokenizations[0][1], "ccof:selected-saved-card");
+  assert.equal(p.tokenizations[0][0].intent, "CHARGE");
+  assert.equal(p.requests.length, 1);
+  assert.equal(p.requests[0].sourceId, "opaque-square-verified-card-token");
+  assert.ok(!p.events.includes("verify"));
+});
 
 test("local and minified production wallet scripts initialize and tokenize from the click before verification or submission", async () => {
   const compiled = await build({

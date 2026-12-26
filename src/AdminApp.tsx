@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { AppContext, type AppContextValue } from "./context";
 import { api, initializeSession, setSession } from "./api";
+import { apiErrorMessage } from "./api-response";
 import { prepareFonts, checkoutParams, clearCheckoutParams } from "./platform";
 import type {
   Bootstrap,
@@ -86,7 +87,7 @@ export default function AdminApp() {
       if (success) setMessage(success);
       return result;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Please try again.");
+      setMessage(apiErrorMessage(error));
       return undefined;
     } finally {
       lock.current = false;
@@ -108,7 +109,7 @@ export default function AdminApp() {
         if (active) return refresh();
       })
       .catch((error) => {
-        if (active) setMessage(error.message);
+        if (active) setMessage(apiErrorMessage(error));
       })
       .finally(() => {
         if (active) setLoading(false);

@@ -288,6 +288,12 @@ test("unexpected request failures record an area category without adding raw exc
   const logs = await db.list<ErrorLog>("logs");
   assert.equal(logs.length, 1);
   assert.equal(logs[0].category, "reports");
-  assert.equal(logs[0].message, "Request failed: Error");
+  const requestId = r.headers.get("X-Request-ID");
+  assert.ok(requestId);
+  assert.equal(
+    logs[0].message,
+    `Request failed: Error [Request ID: ${requestId}]`,
+  );
+  assert.equal((await r.json()).requestId, requestId);
   assert.ok(!JSON.stringify(logs).includes("private connection details"));
 });

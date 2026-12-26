@@ -2,6 +2,11 @@ import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import type { Domain } from "./domain";
 import { migrateAccounts } from "./migrate-accounts";
+import {
+  requestContext,
+  requestIdFor,
+  safeErrorDetails,
+} from "./request-context";
 
 const ssm = new SSMClient({});
 const lambda = new LambdaClient({});
@@ -68,6 +73,12 @@ async function initialize() {
 }
 export async function handler(event: any, context: any) {
   context.callbackWaitsForEmptyEventLoop = false;
+  return requestContext.run(
+    { requestId: requestIdFor(context.awsRequestId) },
+    () => handle(event, context),
+  );
+}
+async function handle(event: any, context: any) {
   try {
     if (event.source === "aws.cloudwatch") {
       const { monitoringAlarmEmail, markAlarmDelivered } =
@@ -131,9 +142,15 @@ export async function handler(event: any, context: any) {
       }
     }
     return response;
-  } catch {
+  } catch (error) {
+    const requestId = requestContext.getStore()!.requestId;
     console.error(
-      "Cafe invocation failed. Check database and service configuration.",
+      JSON.stringify({
+        kind: "invocation_error",
+        requestId,
+        ...safeErrorDetails(error),
+        at: Date.now(),
+      }),
     );
     if (
       [
@@ -150,8 +167,10 @@ export async function handler(event: any, context: any) {
       headers: {
         "content-type": "application/json",
         "cache-control": "no-store",
+        "x-request-id": requestId,
       },
       body: JSON.stringify({
+        requestId,
         error: "Service temporarily unavailable. Please try again.",
       }),
     };
